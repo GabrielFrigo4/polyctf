@@ -7,13 +7,14 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from polyctf.core.engine import PolyCTFEngine
 from polyctf.core.images import load_image_catalog
 from polyctf.core.security import PolyCTFSecurityError, ensure_loopback_host, validate_port
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_FILES = frozenset({"index.html", "app.css", "api.js", "attackbox.js", "app.js"})
 MAX_BODY_BYTES = 65536
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -23,7 +24,8 @@ CONTENT_TYPES = {
 }
 CSP_HEADER = (
     "default-src 'none'; script-src 'self'; style-src 'self'; "
-    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'"
+    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
+    "form-action 'self'; frame-ancestors 'none'"
 )
 
 
@@ -54,7 +56,9 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
 
     def _allowed_hosts(self) -> set[str]:
         port = self.server.bound_port
-        return {f"127.0.0.1:{port}", f"localhost:{port}", "127.0.0.1", "localhost"}
+        if port == 80:
+            return {"127.0.0.1", "localhost", "127.0.0.1:80", "localhost:80"}
+        return {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     def _check_host(self) -> bool:
         host = (self.headers.get("Host") or "").strip().lower()
@@ -87,10 +91,14 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         self._send_security_headers()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
     def _send_static(self, filename: str) -> None:
+        if filename not in STATIC_FILES:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Asset not found"})
+            return
         target = (STATIC_DIR / filename).resolve()
         if not target.is_relative_to(STATIC_DIR.resolve()) or not target.is_file():
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Asset not found"})
@@ -101,6 +109,7 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         self._send_security_headers()
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         self.wfile.write(data)
 
@@ -118,35 +127,66 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         """Serve static Web UI assets and read-only JSON API endpoints."""
         if not self._check_host():
             return
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
+        query = parse_qs(parsed.query)
         if path in ("/", "/index.html"):
             self._send_static("index.html")
             return
-        if path in ("/app.css", "/app.js"):
+        if path.startswith("/") and path.lstrip("/") in STATIC_FILES:
             self._send_static(path.lstrip("/"))
             return
         try:
             if path == "/api/doctor":
                 self._send_json(HTTPStatus.OK, self.server.engine.run_doctor())
                 return
+            if path == "/api/catalog":
+                self._send_json(HTTPStatus.OK, self.server.engine.get_catalog())
+                return
             if path == "/api/tracks":
+                section = query.get("section", [None])[0]
+                os_id = query.get("os_id", [None])[0]
+                host_os = query.get("host_os", [None])[0]
                 catalog = {k: v.to_dict() for k, v in load_image_catalog().items()}
-                tracks = [t.to_dict() for t in self.server.engine.list_tracks()]
+                tracks = [
+                    t.to_dict()
+                    for t in self.server.engine.list_tracks(section=section, os_id=os_id, host_os=host_os)
+                ]
                 self._send_json(HTTPStatus.OK, {"tracks": tracks, "os_catalog": catalog})
                 return
             if path.startswith("/api/tracks/"):
                 track_id = path[len("/api/tracks/") :].strip("/")
                 self._send_json(HTTPStatus.OK, self.server.engine.get_track(track_id).to_dict())
                 return
+            if path.startswith("/api/compare/"):
+                track_id = path[len("/api/compare/") :].strip("/")
+                os_param = query.get("os", [None])[0]
+                os_ids = [o.strip() for o in os_param.split(",") if o.strip()] if os_param else None
+                self._send_json(HTTPStatus.OK, self.server.engine.compare_track(track_id, os_ids=os_ids))
+                return
+            if path.startswith("/api/writeup/"):
+                parts = [p for p in path[len("/api/writeup/") :].split("/") if p]
+                if len(parts) != 3:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected /api/writeup/<track>/<os>/<level>"})
+                    return
+                reveal = query.get("reveal", ["0"])[0] in ("1", "true", "yes")
+                res = self.server.engine.get_writeup(parts[0], parts[1], int(parts[2]), reveal=reveal)
+                self._send_json(HTTPStatus.OK, res)
+                return
+            if path == "/api/attackbox/status":
+                self._send_json(HTTPStatus.OK, self.server.engine.attackbox_status())
+                return
             if path == "/api/state":
                 self._send_json(HTTPStatus.OK, self.server.engine.state_snapshot())
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
-        except (PolyCTFSecurityError, KeyError, ValueError) as exc:
+        except KeyError as exc:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+        except (PolyCTFSecurityError, ValueError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
     def do_POST(self) -> None:
-        """Handle CSRF-protected VM lifecycle and flag submission mutations."""
+        """Handle CSRF-protected VM/container lifecycle, AttackBox, and flag mutations."""
         if not self._check_host() or not self._check_csrf():
             return
         path = urlparse(self.path).path
@@ -157,13 +197,19 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                     track_id=str(body.get("track_id", "")),
                     os_id=str(body.get("os_id", "")),
                     dry_run=bool(body.get("dry_run", False)),
+                    ram_mb=int(body.get("ram_mb", 1024)),
+                    cpus=int(body.get("cpus", 2)),
+                    runtime=str(body.get("runtime", "qemu")),
+                    allow_system_containers=bool(body.get("allow_system_containers", False)),
                 )
                 self._send_json(HTTPStatus.OK, res)
                 return
             if path == "/api/vm/down":
+                runtime_val = body.get("runtime")
                 res = self.server.engine.down_vm(
                     track_id=str(body.get("track_id", "")),
                     os_id=str(body.get("os_id", "")),
+                    runtime=str(runtime_val) if runtime_val else None,
                 )
                 self._send_json(HTTPStatus.OK, res)
                 return
@@ -172,10 +218,26 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                     track_id=str(body.get("track_id", "")),
                     os_id=str(body.get("os_id", "")),
                     dry_run=bool(body.get("dry_run", False)),
+                    runtime=str(body.get("runtime", "qemu")),
+                    allow_system_containers=bool(body.get("allow_system_containers", False)),
                 )
                 self._send_json(HTTPStatus.OK, res)
                 return
-            if path == "/api/flags/submit":
+            if path == "/api/attackbox/up":
+                res = self.server.engine.attackbox_up(
+                    os_id=str(body.get("os_id", "")),
+                    mode=str(body.get("mode", "vm")),
+                    dry_run=bool(body.get("dry_run", False)),
+                    ram_mb=int(body.get("ram_mb", 1024)),
+                    cpus=int(body.get("cpus", 2)),
+                    allow_system_containers=bool(body.get("allow_system_containers", False)),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+            if path == "/api/attackbox/down":
+                self._send_json(HTTPStatus.OK, self.server.engine.attackbox_down())
+                return
+            if path in ("/api/flags/submit", "/api/flag/submit"):
                 res = self.server.engine.submit_flag(
                     track_id=str(body.get("track_id", "")),
                     os_id=str(body.get("os_id", "")),
@@ -185,7 +247,9 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, res)
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
-        except (PolyCTFSecurityError, KeyError, FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
+        except KeyError as exc:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+        except (PolyCTFSecurityError, FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
 

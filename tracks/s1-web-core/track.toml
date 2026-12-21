@@ -1,0 +1,102 @@
+[track]
+id = "s1-web-core"
+codename = "Glass Console"
+version = "2.0"
+section = "containers"
+runtime = "incus"
+host_os = "any"
+style = "web-core"
+summary = "Trilha modular de aplicacao web e controle de acesso independente de kernel para containers de sistema (Incus, Jails e Zones)."
+supported_oses = ["debian", "rocky", "alpine", "freebsd", "devuan", "omnios"]
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Micro-lab 1A: Recon & Auth Header"
+category = "web"
+port = 8101
+points = 100
+mode = "micro"
+flag_file = "flag1.txt"
+briefing = "Descubra rotas HTTP expostas em 127.0.0.1:8101 e valide como o cabecalho de papel controla o acesso ao painel de diagnostico."
+hints = [
+    "Verifique cabecalhos de resposta e rotas de status antes de testar autenticacao.",
+    "Confirme se o servidor deriva o papel da sessao ou de um cabecalho enviado pelo cliente."
+]
+
+[levels.os_notes]
+debian = "Incus container com systemd e Python 3 stdlib."
+rocky = "Incus container com systemd e biblioteca glibc."
+alpine = "Incus container leve com OpenRC e musl libc."
+freebsd = "FreeBSD Jail nativa com rc.d e UFS/ZFS."
+devuan = "Jail Linuxulator ou LX Zone com SysVinit."
+omnios = "illumos native zone gerenciada via SMF."
+
+[[levels]]
+number = 2
+title = "Micro-lab 1B: IDOR & Reverse Shell"
+category = "web"
+port = 8102
+points = 150
+mode = "micro"
+flag_file = "flag2.txt"
+briefing = "Inspecione o controle de propriedade em consultas por ID e o fluxo de diagnostico de conectividade do servico."
+hints = [
+    "Compare o filtro aplicado na listagem geral com o aplicado na busca individual.",
+    "Analise como o servico executa verificacoes de diagnostico em rede interna isolada."
+]
+
+[levels.os_notes]
+debian = "Loopback e /tmp privados no container Incus."
+rocky = "Mesma logica HTTP; observar flags padrao de firewall local."
+alpine = "Shell padrao ash/BusyBox no ambiente do container."
+freebsd = "Caminhos de binarios sob /usr/local/bin na Jail."
+devuan = "Compatibilidade POSIX sob init tradicional."
+omnios = "Ferramentas de sistema sob /usr/bin e /opt/local/bin."
+
+[[levels]]
+number = 3
+title = "Desafio Integrado: Mini-Portal"
+category = "web"
+port = 8103
+points = 200
+mode = "integrated"
+flag_file = "flag3.txt"
+briefing = "Combine descoberta de rota, validacao de sessao e enumeracao de configuracao no mini-portal unificado."
+hints = [
+    "Mapeie as tres rotas principais antes de inspecionar o banco local.",
+    "Verifique onde a configuracao de ambiente e carregada na inicializacao."
+]
+
+[levels.os_notes]
+debian = "Servico isolado em /opt/glass."
+rocky = "Servico isolado em /opt/glass com rotulos de container."
+alpine = "Execucao enxuta com su-exec."
+freebsd = "Execucao dentro da Jail sem acesso ao host."
+devuan = "Execucao em container de compatibilidade."
+omnios = "Execucao sob usuario de servico dedicado na Zone."
+
+[[levels]]
+number = 4
+title = "Travas Operacionais & Hardening"
+category = "hardening"
+port = 8104
+points = 250
+mode = "hardened"
+flag_file = "flag4.txt"
+briefing = "Audite o mini-portal apos a aplicacao de permissoes restritas, sanitizacao de entrada e validacao de sessao no servidor."
+hints = [
+    "Identifique quais rotas residuais ainda ignoram validacao de origem ou escopo.",
+    "Registre a correcao minima para manter o servico resiliente nos seis SOs."
+]
+
+[levels.os_notes]
+debian = "Permissoes 0640 e SQLite fora de /tmp."
+rocky = "Permissoes 0640 e contexto de arquivo restrito."
+alpine = "Permissoes 0640 e usuario nao privilegiado."
+freebsd = "Permissoes 0640 e isolamento de Jail."
+devuan = "Permissoes 0640 e rotacao basica de logs."
+omnios = "Permissoes 0640 e propriedades SMF somente leitura."

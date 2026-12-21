@@ -1,0 +1,53 @@
+[track]
+id = "s3-alpine-musl"
+codename = "Minimalist Edge"
+version = "2.0"
+section = "specialized"
+runtime = "qemu"
+primary_os = "alpine"
+style = "specialized"
+summary = "Trilha assinatura do Alpine Linux cobrindo musl libc, OpenRC, ash/BusyBox e su-exec."
+supported_oses = ["alpine"]
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "OpenRC & Runlevels Minimos"
+category = "host"
+port = 22
+points = 150
+mode = "micro"
+flag_file = "flag1.txt"
+briefing = "Enumere servicos ativos via rc-status e inspecione scripts em /etc/init.d/ e /etc/conf.d/."
+hints = ["Verifique command_user e permissoes de pidfile nos scripts OpenRC."]
+[levels.os_notes]
+alpine = "OpenRC gerenciando daemons leves sem systemd."
+
+[[levels]]
+number = 2
+title = "Particularidades de ash/BusyBox & su-exec"
+category = "host"
+port = 22
+points = 200
+mode = "micro"
+flag_file = "flag2.txt"
+briefing = "Audite scripts POSIX sob ash/BusyBox e o uso de su-exec para troca de usuario em vez de sudo amplo."
+hints = ["Observe diferencas de flags entre applets BusyBox e utilitarios GNU."]
+[levels.os_notes]
+alpine = "Userland enxuta baseada em BusyBox e su-exec."
+
+[[levels]]
+number = 3
+title = "Runtime musl libc & mallocng"
+category = "binary"
+port = 8307
+points = 250
+mode = "integrated"
+flag_file = "flag3.txt"
+briefing = "Compare o comportamento do binario C11 compilado contra musl libc e observe as validacoes do alocador mallocng."
+hints = ["Use ldd para confirmar vinculacao musl e revise limites de alocacao no codigo-fonte."]
+[levels.os_notes]
+alpine = "musl libc com mallocng e PIE padrao."

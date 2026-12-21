@@ -6,9 +6,10 @@ import hashlib
 import hmac
 import os
 import secrets
+import tempfile
 from pathlib import Path
 
-from polyctf.core.security import validate_identifier, validate_level
+from polyctf.core.security import PolyCTFSecurityError, validate_identifier, validate_level
 
 FLAG_PREFIX = "POLYCTF{"
 FLAG_SUFFIX = "}"
@@ -17,20 +18,37 @@ SECRET_BYTES = 32
 
 
 def load_or_create_secret(data_dir: Path) -> bytes:
-    """Load the per-installation 32-byte secret key or create it with mode 0600."""
+    """Load the per-installation 32-byte secret key or create it atomically with mode 0600."""
     data_dir.mkdir(parents=True, exist_ok=True)
     secret_path = data_dir / SECRET_FILENAME
     if secret_path.exists():
         raw = secret_path.read_bytes()
-        if len(raw) >= SECRET_BYTES:
-            return raw[:SECRET_BYTES]
+        if len(raw) < SECRET_BYTES:
+            raise PolyCTFSecurityError(
+                f"Corrupted secret key at {secret_path}: expected >= {SECRET_BYTES} bytes, got {len(raw)}"
+            )
+        return raw[:SECRET_BYTES]
     secret = secrets.token_bytes(SECRET_BYTES)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-    fd = os.open(secret_path, flags, 0o600)
+    fd, tmp_name = tempfile.mkstemp(prefix=".secret-", suffix=".tmp", dir=data_dir)
+    tmp_path = Path(tmp_name)
     try:
-        os.write(fd, secret)
+        try:
+            with os.fdopen(fd, "wb") as fp:
+                fp.write(secret)
+                fp.flush()
+                os.fsync(fp.fileno())
+        except Exception:
+            if tmp_path.exists():
+                tmp_path.unlink()
+            raise
+        try:
+            os.chmod(tmp_path, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp_path, secret_path)
     finally:
-        os.close(fd)
+        if tmp_path.exists():
+            tmp_path.unlink()
     try:
         os.chmod(secret_path, 0o600)
     except OSError:
@@ -58,7 +76,7 @@ def verify_flag(
     secret: bytes,
 ) -> bool:
     """Verify a submitted flag against the derived value in constant time."""
-    if not isinstance(submitted, str):
+    if not isinstance(submitted, str) or len(submitted) > 256:
         return False
     expected = derive_flag(track_id, os_id, level, secret)
     return hmac.compare_digest(expected.encode("utf-8"), submitted.strip().encode("utf-8"))

@@ -1,0 +1,145 @@
+[track]
+id = "s4-binexp-matrix"
+codename = "Seven Kernels"
+version = "2.0"
+section = "binexp"
+runtime = "qemu"
+style = "binexp"
+summary = "Matriz Cross-OS de seguranca de memoria em C11 nos 7 SOs comparando ASLR, PIE, RELRO, NX/W^X, alocadores e sandboxes de syscall."
+supported_oses = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "B1: Pilha, Canary & RETGUARD"
+category = "binary"
+port = 8401
+points = 150
+mode = "micro"
+flag_file = "flag1.txt"
+source = "src/b1_stack.c"
+briefing = "Compile e analise b1_stack.c nos 7 SOs comparando layout de pilha, stack canary e RETGUARD."
+hints = [
+    "Compare as flags padrao do compilador nativo (PIE, stack protector, RELRO).",
+    "Verifique como OpenBSD RETGUARD altera o prologo e epilogo de funcoes."
+]
+
+[levels.os_notes]
+debian = "glibc ptmalloc2 com PIE/ASLR e stack-protector padrao."
+rocky = "glibc ptmalloc2 com PIE/ASLR e SELinux Enforcing."
+alpine = "musl libc com PIE padrao."
+freebsd = "jemalloc e stack-protector padrao."
+openbsd = "W^X estrito, KARL, RETGUARD e mimmutable(2)."
+netbsd = "PaX ASLR, PaX MPROTECT e Segvguard."
+omnios = "illumos libc/umem e ASLR configuravel via sxadm."
+
+[levels.mitigations]
+debian = "ASLR, PIE, RELRO, NX, stack-protector (glibc)"
+rocky = "ASLR, PIE, Full RELRO, NX, SELinux execmem control (glibc)"
+alpine = "ASLR, PIE, Full RELRO, NX, stack-protector (musl)"
+freebsd = "ASLR, PIE, RELRO, NX, stack-protector (jemalloc)"
+openbsd = "W^X, KARL, RETGUARD, mimmutable(2), pinsyscalls(2), otto malloc"
+netbsd = "PaX ASLR, PaX MPROTECT (W^X), PaX Segvguard"
+omnios = "ASLR via sxadm, NX, stack protections (illumos)"
+
+[[levels]]
+number = 2
+title = "B2: Ciclo de Vida de Heap & Alocadores"
+category = "binary"
+port = 8402
+points = 200
+mode = "micro"
+flag_file = "flag2.txt"
+source = "src/b2_heap.c"
+briefing = "Analise b2_heap.c comparando alocacao, liberacao e integridade de metadados entre ptmalloc2, mallocng, jemalloc e otto malloc."
+hints = [
+    "Compare se os metadados ficam adjacentes ao buffer do usuario ou segregados.",
+    "Observe o efeito de randomizacao de chunks no OpenBSD e mallocng no Alpine."
+]
+
+[levels.os_notes]
+debian = "ptmalloc2 com safe-linking."
+rocky = "ptmalloc2 com safe-linking e SELinux."
+alpine = "mallocng com metadados fora da area do usuario."
+freebsd = "jemalloc com arenas e slabs segregados."
+openbsd = "otto malloc com guard pages e randomizacao agressiva."
+netbsd = "jemalloc nativo com controles PaX."
+omnios = "libc malloc ou libumem com depuracao de integridade."
+
+[levels.mitigations]
+debian = "ptmalloc2 safe-linking, ASLR, NX"
+rocky = "ptmalloc2 safe-linking, SELinux, Full RELRO"
+alpine = "mallocng out-of-band metadata, PIE, Full RELRO"
+freebsd = "jemalloc segregated metadata, ASLR, NX"
+openbsd = "otto malloc randomization, guard pages, W^X, mimmutable(2)"
+netbsd = "jemalloc + PaX MPROTECT + PaX ASLR"
+omnios = "illumos malloc/umem + sxadm ASLR"
+
+[[levels]]
+number = 3
+title = "B3: Format Strings & Validacao de Limites"
+category = "binary"
+port = 8403
+points = 200
+mode = "integrated"
+flag_file = "flag3.txt"
+source = "src/b3_format.c"
+briefing = "Revise b3_format.c avaliando validacao de strings de formato, sanitizacao de comprimento e warnings do compilador."
+hints = [
+    "Compile com -Wall -Wextra -Wformat=2 e observe diagnosticos do compilador.",
+    "Compare comportamentos de printf/snprintf sob glibc, musl e libc BSD/illumos."
+]
+
+[levels.os_notes]
+debian = "FORTIFY_SOURCE e Full RELRO protegem GOT."
+rocky = "FORTIFY_SOURCE e politicas padrao de hardening."
+alpine = "Validacao estrita em musl printf."
+freebsd = "Checks de formato e RELRO no linker base."
+openbsd = "Protecao contra %n e hardening de libc/GOT."
+netbsd = "Checks de compilador e PaX MPROTECT."
+omnios = "Analise portavel com cc e -Wall -Wextra."
+
+[levels.mitigations]
+debian = "FORTIFY_SOURCE, Full RELRO, ASLR, PIE"
+rocky = "FORTIFY_SOURCE, Full RELRO, SELinux"
+alpine = "musl hardened stdio, Full RELRO, PIE"
+freebsd = "RELRO, NX, stack-protector"
+openbsd = "GOT imutavel, mimmutable(2), RETGUARD, W^X"
+netbsd = "PaX MPROTECT, PaX ASLR, RELRO"
+omnios = "NX, sxadm ASLR, RBAC"
+
+[[levels]]
+number = 4
+title = "B4: Sandboxing de Syscalls Cross-OS"
+category = "sandbox"
+port = 8404
+points = 250
+mode = "hardened"
+flag_file = "flag4.txt"
+source = "src/b4_sandbox.c"
+briefing = "Compare como b4_sandbox.c restringe syscalls e acesso a arquivos usando mecanismos nativos em cada SO."
+hints = [
+    "Mapeie o equivalente nativo de restricao de syscalls em Linux, FreeBSD, OpenBSD e illumos.",
+    "Avalie quais permissoes minimas permitem apenas ler o token configurado."
+]
+
+[levels.os_notes]
+debian = "seccomp-bpf e AppArmor."
+rocky = "seccomp-bpf e SELinux Enforcing."
+alpine = "seccomp-bpf em runtime minimo."
+freebsd = "Capsicum (cap_enter/cap_rights_limit)."
+openbsd = "pledge(2), unveil(2) e pinsyscalls(2)."
+netbsd = "Veriexec e PaX para integridade de execucao."
+omnios = "RBAC / ppriv e isolamento por Zone."
+
+[levels.mitigations]
+debian = "seccomp-bpf, AppArmor, NoNewPrivileges"
+rocky = "seccomp-bpf, SELinux Enforcing, firewalld"
+alpine = "seccomp-bpf, musl, superficie minima"
+freebsd = "Capsicum, Jails, ZFS"
+openbsd = "pledge(2), unveil(2), pinsyscalls(2), mimmutable(2), KARL"
+netbsd = "PaX MPROTECT/ASLR/Segvguard, Veriexec"
+omnios = "RBAC, privileges (ppriv), native Zones"

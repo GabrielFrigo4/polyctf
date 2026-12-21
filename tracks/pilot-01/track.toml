@@ -1,9 +1,12 @@
 [track]
 id = "pilot-01"
 codename = "Operation Meridian"
-version = "1.0"
-summary = "Trilha piloto multi-SO comparando servicos, controle de acesso e mitigacoes de memoria entre Debian 64, FreeBSD e OpenBSD."
-supported_oses = ["debian64", "freebsd", "openbsd"]
+version = "2.0"
+section = "vms"
+runtime = "qemu"
+style = "classic"
+summary = "Trilha piloto multi-SO comparando servicos, controle de acesso e mitigacoes de memoria entre os 7 sistemas operacionais."
+supported_oses = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]
 
 [flags]
 dynamic_dir = "/var/lib/polyctf"
@@ -23,9 +26,13 @@ hints = [
 ]
 
 [levels.os_notes]
-debian64 = "Executado sob systemd com Python 3 em /opt/meridian/app.py e banco SQLite local."
+debian = "Executado sob systemd com Python 3 em /opt/meridian/app.py e banco SQLite local."
+rocky = "Executado sob systemd com contexto SELinux aplicado ao diretorio /opt/meridian."
+alpine = "Executado sob OpenRC com Python 3 sobre musl libc."
 freebsd = "Executado via servico rc.d em /usr/local/etc/rc.d/meridian_web com base UFS."
 openbsd = "Executado sob rc.d com restricoes de firewall pf em /etc/pf.conf."
+netbsd = "Executado via rc.d com controles PaX ativos no kernel."
+omnios = "Executado como servico SMF gerenciado via svcadm em /opt/meridian."
 
 [[levels]]
 number = 2
@@ -34,16 +41,20 @@ category = "host"
 port = 22
 points = 150
 flag_file = "flag2.txt"
-briefing = "Enumere o servico meridian_relay, identifique como cada sistema operacional gerencia daemons e permissoes de grupo e leia flag2."
+briefing = "Enumere o servico meridian_relay, identifique como cada sistema operacional gerencia daemons, delegacao e permissoes de grupo e leia flag2."
 hints = [
-    "Compare systemd + sudoers (Debian) com rc.d + doas.conf (FreeBSD e OpenBSD).",
+    "Compare systemd + sudoers (Debian/Rocky) com OpenRC + doas (Alpine), rc.d + doas.conf (FreeBSD/OpenBSD/NetBSD) e SMF + RBAC (OmniOS).",
     "Verifique permissoes 0640 no diretorio /var/lib/polyctf."
 ]
 
 [levels.os_notes]
-debian64 = "Unidade systemd em /etc/systemd/system/meridian-relay.service e politica em /etc/sudoers.d/meridian."
+debian = "Unidade systemd em /etc/systemd/system/meridian-relay.service e politica em /etc/sudoers.d/meridian."
+rocky = "Unidade systemd em /etc/systemd/system/meridian-relay.service, politica em /etc/sudoers.d/meridian e regras firewalld."
+alpine = "Servico OpenRC em /etc/init.d/meridian-relay e politica em /etc/doas.d/meridian.conf."
 freebsd = "Script rc.d em /usr/local/etc/rc.d/meridian_relay e politica em /usr/local/etc/doas.conf."
 openbsd = "Script rc.d em /etc/rc.d/meridian_relay, politica em /etc/doas.conf e regras pf em /etc/pf.conf."
+netbsd = "Script rc.d em /etc/rc.d/meridian_relay, politica em /usr/pkg/etc/doas.conf e npf em /etc/npf.conf."
+omnios = "Servico SMF em /var/svc/manifest/site/meridian-relay.xml e perfil RBAC via /etc/security/exec_attr."
 
 [[levels]]
 number = 3
@@ -52,13 +63,17 @@ category = "binary"
 port = 8083
 points = 250
 flag_file = "flag3.txt"
-briefing = "Analise o binario C11 meridian_svc, compare as protecoes de memoria entre glibc, jemalloc e OpenBSD Hardcore Mode e valide o token para obter flag3."
+briefing = "Analise o binario C11 meridian_svc, compare as protecoes de memoria nos 7 SOs e valide o token para obter flag3."
 hints = [
     "Inspecione a verificacao de checksum do token em meridian_svc.c.",
-    "Compare ASLR, RELRO e W^X/KARL/RETGUARD ao executar nos tres sistemas."
+    "Compare ASLR, RELRO e W^X/KARL/RETGUARD/PaX ao executar nos sistemas suportados."
 ]
 
 [levels.os_notes]
-debian64 = "Compilado contra glibc com PIE/ASLR padrao do Linux."
+debian = "Compilado contra glibc com PIE/ASLR padrao do Linux."
+rocky = "Compilado contra glibc com PIE/ASLR e politica SELinux Enforcing."
+alpine = "Compilado contra musl libc com alocador mallocng e PIE padrao."
 freebsd = "Alocador jemalloc nativo e politica de memoria padrao do FreeBSD."
 openbsd = "Modo Hardcore: W^X estrito, KARL, RETGUARD, mimmutable(2), pinsyscalls(2), pledge(2) e unveil(2)."
+netbsd = "PaX ASLR, PaX MPROTECT (W^X) e controle opcional via paxctl."
+omnios = "Alocador nativo illumos, ASLR configuravel via sxadm e privilegios RBAC."

@@ -13,17 +13,20 @@ import threading
 import unittest
 from pathlib import Path
 
+from polyctf.core.catalog import VM_OS_IDS
 from polyctf.core.tracks import builtin_tracks_dir, load_track
 
 
 class TestPilotTrack(unittest.TestCase):
     """Validate pilot-01 manifest, level 1 web app, level 2 POSIX scripts, and level 3 C11."""
 
-    def test_pilot_manifest_has_three_levels_and_three_oses(self) -> None:
-        """pilot-01 declares Debian 64, FreeBSD, OpenBSD and 3 distinct levels."""
+    def test_pilot_manifest_has_three_levels_and_supported_oses(self) -> None:
+        """pilot-01 declares valid VM OSes and 3 distinct levels."""
         track = load_track(builtin_tracks_dir() / "pilot-01")
         self.assertEqual(track.track_id, "pilot-01")
-        self.assertEqual(track.supported_oses, ("debian64", "freebsd", "openbsd"))
+        self.assertGreaterEqual(len(track.supported_oses), 3)
+        for os_id in track.supported_oses:
+            self.assertIn(os_id, VM_OS_IDS)
         self.assertEqual([lvl.number for lvl in track.levels], [1, 2, 3])
 
     def test_level1_web_app_serves_tickets_and_export(self) -> None:
@@ -68,12 +71,16 @@ class TestPilotTrack(unittest.TestCase):
                 else:
                     os.environ["POLYCTF_FLAG_DIR"] = prev
 
+    @unittest.skipUnless(shutil.which("sh"), "POSIX sh not available")
     def test_level2_posix_scripts_syntax(self) -> None:
-        """All three multi-OS provisioning scripts pass POSIX sh -n syntax checks."""
+        """All multi-OS provisioning scripts pass POSIX sh -n syntax checks."""
         host_dir = builtin_tracks_dir() / "pilot-01" / "level2_host"
-        for name in ("provision_debian.sh", "provision_freebsd.sh", "provision_openbsd.sh"):
-            res = subprocess.run(["sh", "-n", str(host_dir / name)], capture_output=True, text=True)
-            self.assertEqual(res.returncode, 0, msg=res.stderr)
+        scripts = sorted(host_dir.glob("*.sh"))
+        self.assertGreaterEqual(len(scripts), 3)
+        for script in scripts:
+            with self.subTest(script=script.name):
+                res = subprocess.run(["sh", "-n", str(script)], capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, msg=res.stderr)
 
     def test_level3_c11_compiles_and_verifies_token(self) -> None:
         """meridian_svc.c compiles cleanly under C11 and prints flag3.txt on valid token."""

@@ -13,11 +13,45 @@
 				<strong>PolyCTF</strong>
 				<span class="badge">127.0.0.1</span>
 			</div>
+			<nav class="section-tabs" role="tablist" aria-label="Secoes do PolyCTF">
+				<button type="button" class="btn tab-btn" data-section="containers">Containers</button>
+				<button type="button" class="btn tab-btn btn-active" data-section="vms">VMs (7 SOs)</button>
+				<button type="button" class="btn tab-btn" data-section="specialized">Por SO</button>
+				<button type="button" class="btn tab-btn" data-section="binexp">BinExp Matrix</button>
+			</nav>
 			<div class="topbar-actions">
+				<button id="attackbox-toggle" type="button" class="btn">AttackBox</button>
 				<span id="doctor-pill" class="pill">Doctor: ...</span>
 				<button id="theme-toggle" type="button" class="btn btn-ghost">Tema</button>
 			</div>
 		</header>
+
+		<div id="error-banner" class="banner banner-err" role="alert" hidden></div>
+
+		<section id="attackbox-panel" class="card attackbox-drawer" hidden>
+			<div class="row-between wrap">
+				<div>
+					<h2>AttackBox Isolada</h2>
+					<span id="ab-status-pill" class="pill">Parada</span>
+				</div>
+				<div class="vm-controls">
+					<select id="ab-os-select" class="select select-compact"></select>
+					<select id="ab-mode-select" class="select select-compact">
+						<option value="vm">Modo VM (QEMU)</option>
+						<option value="container">Modo Container (Host)</option>
+					</select>
+					<label class="toggle">
+						<input id="ab-dry-run" type="checkbox" checked />
+						<span>Dry-Run</span>
+					</label>
+					<button id="ab-up-btn" type="button" class="btn btn-primary">Subir</button>
+					<button id="ab-down-btn" type="button" class="btn">Parar</button>
+					<button id="ab-copy-ssh" type="button" class="btn">Copiar SSH</button>
+					<button id="ab-close-btn" type="button" class="btn btn-ghost">Fechar</button>
+				</div>
+			</div>
+			<div id="ab-details" class="vm-details muted">Nenhuma AttackBox ativa.</div>
+		</section>
 
 		<div class="layout">
 			<aside class="rail">
@@ -27,8 +61,19 @@
 					<div id="solve-summary" class="muted">0 niveis resolvidos</div>
 				</section>
 
+				<section id="host-filter-card" class="card" hidden>
+					<label class="label" for="host-select">Host (Containers)</label>
+					<select id="host-select" class="select">
+						<option value="linux">Linux (incus)</option>
+						<option value="freebsd">FreeBSD (jail)</option>
+						<option value="illumos">illumos / OmniOS (zone)</option>
+						<option value="unsupported">Outro host</option>
+					</select>
+					<p id="host-notice" class="muted"></p>
+				</section>
+
 				<section class="card">
-					<label class="label" for="track-select">Trilha</label>
+					<label class="label" for="track-select">Trilha da Secao</label>
 					<select id="track-select" class="select"></select>
 					<p id="track-summary" class="muted"></p>
 				</section>
@@ -40,41 +85,58 @@
 			</aside>
 
 			<main class="stage">
+				<section id="section-banner" class="card notice-card" hidden></section>
+
 				<section class="card">
-					<div class="row-between">
+					<div class="row-between wrap">
 						<div>
 							<h1 id="stage-title">Carregando trilha...</h1>
 							<div id="stage-meta" class="muted"></div>
+							<div id="stage-badges" class="badge-row"></div>
 						</div>
 						<div id="os-switcher" class="os-switcher" role="tablist"></div>
 					</div>
 				</section>
 
+				<section id="matrix-card" class="card" hidden>
+					<div class="row-between wrap">
+						<h2>Matriz BinExp (Niveis x 7 SOs)</h2>
+						<span class="muted">Clique em uma celula para selecionar nivel e SO</span>
+					</div>
+					<div id="binexp-matrix" class="table-wrap"></div>
+				</section>
+
 				<section class="card">
 					<div class="row-between wrap">
 						<div class="vm-controls">
-							<button id="btn-up" type="button" class="btn btn-primary">
-								Subir VM
-							</button>
+							<button id="btn-up" type="button" class="btn btn-primary">Subir</button>
 							<button id="btn-down" type="button" class="btn">Parar</button>
-							<button id="btn-reset" type="button" class="btn btn-warn">
-								Reset CoW
-							</button>
+							<button id="btn-reset" type="button" class="btn btn-warn">Reset</button>
+							<button id="btn-copy-ssh" type="button" class="btn">Copiar SSH</button>
 							<label class="toggle">
 								<input id="dry-run-toggle" type="checkbox" checked />
-								<span>Dry-Run (sem QEMU)</span>
+								<span>Dry-Run</span>
 							</label>
 						</div>
 						<span id="vm-status-pill" class="pill">Parada</span>
 					</div>
+					<div id="service-links" class="badge-row"></div>
 					<div id="vm-details" class="vm-details muted"></div>
 				</section>
 
 				<section class="card">
-					<h2>Briefing do Nivel</h2>
+					<div class="row-between wrap">
+						<h2>Briefing do Nivel</h2>
+						<div class="vm-controls">
+							<button id="btn-compare" type="button" class="btn">Comparar SOs</button>
+							<button id="btn-writeup" type="button" class="btn">Writeup (pos-flag)</button>
+						</div>
+					</div>
 					<p id="level-briefing"></p>
 					<h3>O que muda neste SO?</h3>
 					<div id="os-diff-box" class="diff-box"></div>
+					<div id="compare-box" class="table-wrap" hidden></div>
+					<div id="writeup-box" class="diff-box" hidden></div>
 					<div id="hints-box" class="hints-box"></div>
 				</section>
 
@@ -96,6 +158,8 @@
 			</main>
 		</div>
 
+		<script src="/api.js" defer></script>
+		<script src="/attackbox.js" defer></script>
 		<script src="/app.js" defer></script>
 	</body>
 </html>

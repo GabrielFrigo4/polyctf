@@ -1,0 +1,53 @@
+[track]
+id = "s3-omnios-zones"
+codename = "Sunlit Zones"
+version = "2.0"
+section = "specialized"
+runtime = "qemu"
+primary_os = "omnios"
+style = "specialized"
+summary = "Trilha assinatura do OmniOS/illumos cobrindo Native Zones, manifestos SMF XML, RBAC/pfexec e DTrace."
+supported_oses = ["omnios"]
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Manifestos SMF & Propriedades"
+category = "host"
+port = 22
+points = 150
+mode = "micro"
+flag_file = "flag1.txt"
+briefing = "Inspecione o servico site/sunlit via svcs e svcprop para identificar propriedades ou credenciais expostas no manifesto XML."
+hints = ["Compare svccfg listprop com o XML em /var/svc/manifest/site/.", "Cheque o usuario de execucao em method_context."]
+[levels.os_notes]
+omnios = "Gerenciamento declarativo de servicos via SMF."
+
+[[levels]]
+number = 2
+title = "RBAC & Privilegios Finos (pfexec)"
+category = "host"
+port = 22
+points = 200
+mode = "micro"
+flag_file = "flag2.txt"
+briefing = "Audite /etc/security/exec_attr, prof_attr e user_attr para localizar autorizacoes excessivas."
+hints = ["Verifique profiles e ppriv do usuario analyst.", "Compare o uso de pfexec com sudo tradicional."]
+[levels.os_notes]
+omnios = "Controle granular de privilegios sem root monolitico."
+
+[[levels]]
+number = 3
+title = "Native Zones & Observabilidade DTrace"
+category = "isolation"
+port = 22
+points = 250
+mode = "integrated"
+flag_file = "flag3.txt"
+briefing = "Audite a configuracao de uma native zone via zonecfg/zoneadm e identifique a fronteira de acesso com apoio de DTrace."
+hints = ["Verifique limitpriv e montagens lofs em zonecfg info.", "Use DTrace em modo somente leitura para inspecionar chamadas relevantes."]
+[levels.os_notes]
+omnios = "Zones nativas sobre ZFS com instrumentacao DTrace."

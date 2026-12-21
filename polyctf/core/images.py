@@ -1,19 +1,27 @@
-"""Base image catalog, verified HTTPS download, and CoW qcow2 overlay manager."""
+"""Dynamic base image catalog, verified HTTPS download, and CoW overlay manager."""
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import lzma
 import os
+import re
 import shutil
 import subprocess
 import urllib.request
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
-from polyctf.core.security import PolyCTFSecurityError, ensure_within, validate_https_url, validate_identifier
+from polyctf.core.catalog import ALLOWED_IMAGE_HOSTS, normalize_os_id
+from polyctf.core.security import PolyCTFSecurityError, ensure_within, validate_https_url
+
+HEX_RE = re.compile(r"^[0-9a-f]+$")
+SAFE_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,160}$")
 
 
 @dataclass(frozen=True)
@@ -22,6 +30,7 @@ class ImageSpec:
 
     os_id: str
     display_name: str
+    discovery_url: str
     url: str
     checksum_url: str
     checksum_algo: str
@@ -31,6 +40,7 @@ class ImageSpec:
     cloudinit_impl: str
     default_user: str
     hardcore: bool = False
+    resolved_version: str = "latest"
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize ImageSpec to a JSON-compatible dictionary."""
@@ -38,23 +48,51 @@ class ImageSpec:
 
 
 DEFAULT_IMAGE_CATALOG: dict[str, ImageSpec] = {
-    "debian64": ImageSpec(
-        os_id="debian64",
-        display_name="Debian 64 (genericcloud)",
-        url="https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2",
-        checksum_url="https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS",
+    "debian": ImageSpec(
+        os_id="debian",
+        display_name="Debian (genericcloud)",
+        discovery_url="https://deb.debian.org/debian/dists/stable/Release",
+        url="https://cloud.debian.org/images/cloud/stable/latest/",
+        checksum_url="https://cloud.debian.org/images/cloud/stable/latest/SHA512SUMS",
         checksum_algo="sha512",
-        filename="debian64-base.qcow2",
+        filename="debian-base.qcow2",
         compressed_ext="",
         uefi_required=False,
         cloudinit_impl="cloud-init",
         default_user="debian",
     ),
+    "rocky": ImageSpec(
+        os_id="rocky",
+        display_name="Rocky Linux (GenericCloud)",
+        discovery_url="https://dl.rockylinux.org/pub/rocky/",
+        url="https://dl.rockylinux.org/pub/rocky/",
+        checksum_url="https://dl.rockylinux.org/pub/rocky/",
+        checksum_algo="sha256",
+        filename="rocky-base.qcow2",
+        compressed_ext="",
+        uefi_required=False,
+        cloudinit_impl="cloud-init",
+        default_user="rocky",
+    ),
+    "alpine": ImageSpec(
+        os_id="alpine",
+        display_name="Alpine Linux (NoCloud)",
+        discovery_url="https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64/",
+        url="https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/cloud/",
+        checksum_url="https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/cloud/",
+        checksum_algo="sha512",
+        filename="alpine-base.qcow2",
+        compressed_ext="",
+        uefi_required=False,
+        cloudinit_impl="cloud-init",
+        default_user="alpine",
+    ),
     "freebsd": ImageSpec(
         os_id="freebsd",
         display_name="FreeBSD (BASIC-CLOUDINIT)",
-        url="https://download.freebsd.org/releases/VM-IMAGES/15.2-RELEASE/amd64/Latest/FreeBSD-15.2-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz",
-        checksum_url="https://download.freebsd.org/releases/VM-IMAGES/15.2-RELEASE/amd64/Latest/CHECKSUM.SHA512",
+        discovery_url="https://download.freebsd.org/releases/VM-IMAGES/",
+        url="https://download.freebsd.org/releases/VM-IMAGES/",
+        checksum_url="https://download.freebsd.org/releases/VM-IMAGES/",
         checksum_algo="sha512",
         filename="freebsd-base.qcow2",
         compressed_ext=".xz",
@@ -65,25 +103,287 @@ DEFAULT_IMAGE_CATALOG: dict[str, ImageSpec] = {
     "openbsd": ImageSpec(
         os_id="openbsd",
         display_name="OpenBSD (Hardcore Mode)",
-        url="https://cdn.openbsd.org/pub/OpenBSD/8.0/amd64/install80.img",
-        checksum_url="https://cdn.openbsd.org/pub/OpenBSD/8.0/amd64/SHA256.sig",
+        discovery_url="https://cdn.openbsd.org/pub/OpenBSD/",
+        url="https://cdn.openbsd.org/pub/OpenBSD/",
+        checksum_url="https://cdn.openbsd.org/pub/OpenBSD/",
         checksum_algo="sha256",
         filename="openbsd-base.qcow2",
         compressed_ext="",
         uefi_required=False,
         cloudinit_impl="serial-bootstrap",
-        default_user="root",
+        default_user="openbsd",
         hardcore=True,
+    ),
+    "netbsd": ImageSpec(
+        os_id="netbsd",
+        display_name="NetBSD (Live/Install Image)",
+        discovery_url="https://cdn.netbsd.org/pub/NetBSD/images/",
+        url="https://cdn.netbsd.org/pub/NetBSD/images/",
+        checksum_url="https://cdn.netbsd.org/pub/NetBSD/images/",
+        checksum_algo="sha512",
+        filename="netbsd-base.qcow2",
+        compressed_ext=".gz",
+        uefi_required=False,
+        cloudinit_impl="serial-bootstrap",
+        default_user="netbsd",
+    ),
+    "omnios": ImageSpec(
+        os_id="omnios",
+        display_name="OmniOS / illumos (Cloud)",
+        discovery_url="https://downloads.omnios.org/media/stable/",
+        url="https://downloads.omnios.org/media/stable/",
+        checksum_url="https://downloads.omnios.org/media/stable/",
+        checksum_algo="sha256",
+        filename="omnios-base.qcow2",
+        compressed_ext="",
+        uefi_required=False,
+        cloudinit_impl="cloud-init",
+        default_user="omnios",
+    ),
+    "devuan": ImageSpec(
+        os_id="devuan",
+        display_name="Devuan (Container/AttackBox)",
+        discovery_url="https://deb.devuan.org/merged/dists/stable/Release",
+        url="https://deb.devuan.org/merged/",
+        checksum_url="https://deb.devuan.org/merged/dists/stable/Release",
+        checksum_algo="sha256",
+        filename="devuan-rootfs.tar.gz",
+        compressed_ext=".gz",
+        uefi_required=False,
+        cloudinit_impl="container",
+        default_user="devuan",
     ),
 }
 
 
-class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Block HTTP protocol downgrades during HTTPS image downloads."""
+def version_key(raw: str) -> tuple[int, ...]:
+    """Return a tuple of integer components for natural version sorting."""
+    nums = re.findall(r"[0-9]+", raw)
+    return tuple(int(part) for part in nums) if nums else (0,)
 
-    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
-        validate_https_url(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+def _validate_safe_filename(name: str) -> str:
+    if not SAFE_FILENAME_RE.fullmatch(name) or ".." in name:
+        raise PolyCTFSecurityError(f"Unsafe remote artifact filename: {name!r}")
+    return name
+
+
+def _validate_allowed_url(url: str, os_id: str) -> str:
+    safe_url = validate_https_url(url)
+    allowed = ALLOWED_IMAGE_HOSTS.get(os_id)
+    if allowed:
+        hostname = (urlparse(safe_url).hostname or "").lower()
+        if hostname not in allowed:
+            raise PolyCTFSecurityError(
+                f"Disallowed host {hostname!r} for OS {os_id!r}"
+            )
+    return safe_url
+
+
+class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Block HTTP protocol downgrades and off-allowlist redirects."""
+
+    def __init__(self, allowed_hosts: frozenset[str] | None = None) -> None:
+        super().__init__()
+        self._allowed_hosts = allowed_hosts
+
+    def redirect_request(
+        self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str
+    ) -> Any:
+        safe_url = validate_https_url(newurl)
+        if self._allowed_hosts is not None:
+            host = (urlparse(safe_url).hostname or "").lower()
+            if host not in self._allowed_hosts:
+                raise PolyCTFSecurityError(
+                    f"Redirect host {host!r} outside allowlist"
+                )
+        return super().redirect_request(req, fp, code, msg, headers, safe_url)
+
+
+def _default_fetcher(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
+    safe_url = validate_https_url(url)
+    opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler(allowed_hosts))
+    with opener.open(safe_url, timeout=15) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+
+def resolve_latest_image(
+    os_id: str,
+    fetcher: Callable[[str], str] | None = None,
+    cpu_v3: bool = True,
+) -> ImageSpec:
+    """Dynamically resolve the latest official image URL and version for os_id."""
+    clean_os = normalize_os_id(os_id)
+    base_spec = get_image_spec(clean_os)
+    allowed = ALLOWED_IMAGE_HOSTS.get(clean_os)
+    fetch = fetcher or (lambda url: _default_fetcher(url, allowed))
+    discovery = _validate_allowed_url(base_spec.discovery_url, clean_os)
+
+    if clean_os == "debian":
+        body = fetch(discovery)
+        codename_match = re.search(r"^Codename:\s+([a-z0-9-]+)", body, re.MULTILINE)
+        version_match = re.search(r"^Version:\s+([0-9]+)", body, re.MULTILINE)
+        if not codename_match or not version_match:
+            raise ValueError("Unable to parse Debian stable Release metadata")
+        codename = codename_match.group(1)
+        major = version_match.group(1)
+        artifact = _validate_safe_filename(f"debian-{major}-genericcloud-amd64.qcow2")
+        dir_url = f"https://cloud.debian.org/images/cloud/{codename}/latest"
+        return ImageSpec(
+            **{
+                **base_spec.to_dict(),
+                "url": _validate_allowed_url(f"{dir_url}/{artifact}", clean_os),
+                "checksum_url": _validate_allowed_url(f"{dir_url}/SHA512SUMS", clean_os),
+                "resolved_version": f"{major}-{codename}",
+            }
+        )
+
+    if clean_os == "rocky":
+        body = fetch(discovery)
+        majors = sorted({int(m) for m in re.findall(r'href="([0-9]+)/"', body)})
+        if not majors:
+            raise ValueError("Unable to discover Rocky Linux major releases")
+        if not cpu_v3:
+            candidates = [m for m in majors if m < 10]
+            if not candidates:
+                raise ValueError("No pre-v3 Rocky Linux release available for host CPU")
+            major = max(candidates)
+        else:
+            major = max(majors)
+        artifact = _validate_safe_filename(f"Rocky-{major}-GenericCloud-Base.latest.x86_64.qcow2")
+        dir_url = f"https://dl.rockylinux.org/pub/rocky/{major}/images/x86_64"
+        return ImageSpec(
+            **{
+                **base_spec.to_dict(),
+                "url": _validate_allowed_url(f"{dir_url}/{artifact}", clean_os),
+                "checksum_url": _validate_allowed_url(f"{dir_url}/{artifact}.CHECKSUM", clean_os),
+                "resolved_version": str(major),
+            }
+        )
+
+    if clean_os == "alpine":
+        cloud_dir = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/cloud/"
+        body = fetch(_validate_allowed_url(cloud_dir, clean_os))
+        pattern = r"nocloud_alpine-([0-9]+\.[0-9]+\.[0-9]+)-x86_64-bios-cloudinit-(?:r|metal-r)[0-9]+\.qcow2"
+        matches = sorted(
+            set(m.group(0) for m in re.finditer(pattern, body)),
+            key=version_key,
+        )
+        if not matches:
+            index_body = fetch(discovery)
+            ver_matches = re.findall(r"alpine-minirootfs-([0-9]+\.[0-9]+\.[0-9]+)-x86_64\.tar\.gz", index_body)
+            if not ver_matches:
+                raise ValueError("Unable to discover latest Alpine cloud image")
+            latest_ver = max(set(ver_matches), key=version_key)
+            branch = ".".join(latest_ver.split(".")[:2])
+            cloud_dir = f"https://dl-cdn.alpinelinux.org/alpine/v{branch}/releases/cloud/"
+            artifact = _validate_safe_filename(
+                f"nocloud_alpine-{latest_ver}-x86_64-bios-cloudinit-metal-r0.qcow2"
+            )
+            return ImageSpec(
+                **{
+                    **base_spec.to_dict(),
+                    "url": _validate_allowed_url(f"{cloud_dir}{artifact}", clean_os),
+                    "checksum_url": _validate_allowed_url(f"{cloud_dir}{artifact}.sha512", clean_os),
+                    "resolved_version": latest_ver,
+                }
+            )
+        artifact = _validate_safe_filename(matches[-1])
+        ver_match = re.search(r"([0-9]+\.[0-9]+\.[0-9]+)", artifact)
+        resolved = ver_match.group(1) if ver_match else "latest"
+        return ImageSpec(
+            **{
+                **base_spec.to_dict(),
+                "url": _validate_allowed_url(f"{cloud_dir}{artifact}", clean_os),
+                "checksum_url": _validate_allowed_url(f"{cloud_dir}{artifact}.sha512", clean_os),
+                "resolved_version": resolved,
+            }
+        )
+
+    if clean_os == "freebsd":
+        body = fetch(discovery)
+        releases = sorted(
+            set(re.findall(r'href="([0-9]+\.[0-9]+-RELEASE)/"', body)),
+            key=version_key,
+        )
+        if not releases:
+            raise ValueError("Unable to discover FreeBSD VM-IMAGES release")
+        latest_rel = releases[-1]
+        artifact = _validate_safe_filename(
+            f"FreeBSD-{latest_rel}-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz"
+        )
+        dir_url = f"https://download.freebsd.org/releases/VM-IMAGES/{latest_rel}/amd64/Latest"
+        return ImageSpec(
+            **{
+                **base_spec.to_dict(),
+                "url": _validate_allowed_url(f"{dir_url}/{artifact}", clean_os),
+                "checksum_url": _validate_allowed_url(f"{dir_url}/CHECKSUM.SHA512", clean_os),
+                "resolved_version": latest_rel,
+            }
+        )
+
+    if clean_os == "openbsd":
+        body = fetch(discovery)
+        releases = sorted(
+            set(re.findall(r'href="([0-9]+\.[0-9]+)/"', body)),
+            key=version_key,
+        )
+        if not releases:
+            raise ValueError("Unable to discover OpenBSD release directory")
+        latest_rel = releases[-1]
+        short_ver = latest_rel.replace(".", "")
+        artifact = _validate_safe_filename(f"install{short_ver}.img")
+        dir_url = f"https://cdn.openbsd.org/pub/OpenBSD/{latest_rel}/amd64"
+        return ImageSpec(
+            **{
+                **base_spec.to_dict(),
+                "url": _validate_allowed_url(f"{dir_url}/{artifact}", clean_os),
+                "checksum_url": _validate_allowed_url(f"{dir_url}/SHA256.sig", clean_os),
+                "resolved_version": latest_rel,
+            }
+        )
+
+    if clean_os == "netbsd":
+        body = fetch(discovery)
+        releases = sorted(
+            set(re.findall(r'href="([0-9]+\.[0-9]+)/"', body)),
+            key=version_key,
+        )
+        if not releases:
+            raise ValueError("Unable to discover NetBSD release directory")
+        latest_rel = releases[-1]
+        artifact = _validate_safe_filename(f"NetBSD-{latest_rel}-amd64-live.img.gz")
+        dir_url = f"https://cdn.netbsd.org/pub/NetBSD/images/{latest_rel}"
+        return ImageSpec(
+            **{
+                **base_spec.to_dict(),
+                "url": _validate_allowed_url(f"{dir_url}/{artifact}", clean_os),
+                "checksum_url": _validate_allowed_url(f"{dir_url}/SHA512", clean_os),
+                "resolved_version": latest_rel,
+            }
+        )
+
+    if clean_os == "omnios":
+        body = fetch(discovery)
+        matches = sorted(
+            set(re.findall(r"omnios-r([0-9]+)\.cloud\.qcow2", body)),
+            key=int,
+        )
+        if not matches:
+            raise ValueError("Unable to discover OmniOS stable cloud qcow2")
+        release = f"r{matches[-1]}"
+        artifact = _validate_safe_filename(f"omnios-{release}.cloud.qcow2")
+        dir_url = "https://downloads.omnios.org/media/stable"
+        return ImageSpec(
+            **{
+                **base_spec.to_dict(),
+                "url": _validate_allowed_url(f"{dir_url}/{artifact}", clean_os),
+                "checksum_url": _validate_allowed_url(f"{dir_url}/{artifact}.sha256", clean_os),
+                "resolved_version": release,
+            }
+        )
+
+    raise KeyError(f"Dynamic resolution is not implemented for OS: {clean_os}")
 
 
 def load_image_catalog() -> dict[str, ImageSpec]:
@@ -93,14 +393,14 @@ def load_image_catalog() -> dict[str, ImageSpec]:
     if override and Path(override).is_file():
         data = json.loads(Path(override).read_text(encoding="utf-8"))
         for key, item in data.items():
-            clean = validate_identifier(key, "os_id")
+            clean = normalize_os_id(key)
             catalog[clean] = ImageSpec(os_id=clean, **item)
     return catalog
 
 
 def get_image_spec(os_id: str) -> ImageSpec:
-    """Look up an ImageSpec by validated os_id."""
-    clean = validate_identifier(os_id, "os_id")
+    """Look up an ImageSpec by normalized os_id."""
+    clean = normalize_os_id(os_id)
     catalog = load_image_catalog()
     if clean not in catalog:
         raise KeyError(f"Unsupported OS image: {clean}")
@@ -116,44 +416,69 @@ def hash_file(path: Path, algo: str = "sha512") -> str:
     return hasher.hexdigest()
 
 
-def parse_checksum_line(manifest_text: str, target_filename: str, algo: str = "sha512") -> str | None:
-    """Extract the expected hex digest for target_filename from GNU or BSD checksum files."""
-    expected_len = 128 if algo == "sha512" else 64
-    for line in manifest_text.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
+def parse_checksum_line(content: str, filename: str, algo: str = "sha512") -> str:
+    """Extract a validated hex digest for filename from GNU, BSD, signify, or single-token files."""
+    normalized_algo = algo.lower()
+    if normalized_algo not in ("sha256", "sha512"):
+        raise ValueError(f"Unsupported checksum algorithm: {algo}")
+    expected_len = 128 if normalized_algo == "sha512" else 64
+    lines = [line.strip() for line in content.splitlines() if line.strip()]
+    for line in lines:
+        if line.startswith("#") or line.lower().startswith("untrusted comment:"):
             continue
-        if stripped.upper().startswith(f"{algo.upper()} (") and ") =" in stripped:
-            inside = stripped.split("(", 1)[1].split(")", 1)[0]
-            digest = stripped.split("=", 1)[1].strip().lower()
-            if inside == target_filename and len(digest) == expected_len:
+        if line.upper().startswith(f"{normalized_algo.upper()} (") and ") =" in line:
+            inside = line.split("(", 1)[1].split(")", 1)[0].strip()
+            digest = line.split("=", 1)[1].strip().lower()
+            if inside == filename and len(digest) == expected_len and HEX_RE.fullmatch(digest):
                 return digest
-        parts = stripped.split()
-        if len(parts) >= 2 and parts[-1].lstrip("*") == target_filename:
+        parts = line.split()
+        if len(parts) >= 2 and parts[-1].lstrip("*") == filename:
             digest = parts[0].lower()
-            if len(digest) == expected_len:
+            if len(digest) == expected_len and HEX_RE.fullmatch(digest):
                 return digest
-    return None
+        if len(parts) == 1:
+            digest = parts[0].lower()
+            if len(digest) == expected_len and HEX_RE.fullmatch(digest):
+                return digest
+    raise ValueError(f"Checksum for {filename!r} ({normalized_algo}) not found")
 
 
-def download_verified_https(url: str, dest: Path, expected_hash: str, algo: str = "sha512") -> Path:
-    """Download an HTTPS artifact to a .part file, verify digest, and atomically rename."""
+def download_verified_https(
+    url: str,
+    dest: Path,
+    expected_hash: str,
+    algo: str = "sha512",
+    max_bytes: int = 2 * 1024**3,
+    allowed_hosts: frozenset[str] | None = None,
+) -> Path:
+    """Download an HTTPS artifact with size cap, constant-time digest check, and atomic rename."""
     safe_url = validate_https_url(url)
+    expected = expected_hash.strip().lower()
+    if not HEX_RE.fullmatch(expected):
+        raise PolyCTFSecurityError("Expected checksum must be lowercase hexadecimal")
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_suffix(dest.suffix + ".part")
-    opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler)
+    opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler(allowed_hosts))
     hasher = hashlib.new(algo)
+    total = 0
     try:
         with opener.open(safe_url, timeout=60) as resp, part.open("wb") as out:
             while True:
                 chunk = resp.read(65536)
                 if not chunk:
                     break
+                total += len(chunk)
+                if total > max_bytes:
+                    raise PolyCTFSecurityError(
+                        f"Download exceeded size cap ({max_bytes} bytes) for {dest.name}"
+                    )
                 hasher.update(chunk)
                 out.write(chunk)
         actual = hasher.hexdigest().lower()
-        if actual != expected_hash.lower():
-            raise PolyCTFSecurityError(f"Checksum mismatch for {dest.name}: got {actual[:16]}...")
+        if not hmac.compare_digest(actual, expected):
+            raise PolyCTFSecurityError(
+                f"Checksum mismatch for {dest.name}: got {actual[:16]}..."
+            )
         os.replace(part, dest)
         return dest
     finally:
@@ -161,12 +486,22 @@ def download_verified_https(url: str, dest: Path, expected_hash: str, algo: str 
             part.unlink()
 
 
-def decompress_xz(src: Path, dest: Path) -> Path:
-    """Stream-decompress an .xz image into dest atomically."""
+def decompress_xz(src: Path, dest: Path, max_bytes: int = 8 * 1024**3) -> Path:
+    """Stream-decompress an .xz image into dest atomically with an output size limit."""
     part = dest.with_suffix(dest.suffix + ".part")
+    total = 0
     try:
         with lzma.open(src, "rb") as inp, part.open("wb") as out:
-            shutil.copyfileobj(inp, out, length=65536)
+            while True:
+                chunk = inp.read(65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_bytes:
+                    raise PolyCTFSecurityError(
+                        f"Decompressed image exceeded size cap ({max_bytes} bytes)"
+                    )
+                out.write(chunk)
         os.replace(part, dest)
         return dest
     finally:
@@ -180,7 +515,9 @@ def base_image_path(images_dir: Path, os_id: str) -> Path:
     return ensure_within(images_dir, Path(spec.filename))
 
 
-def build_cow_overlay_cmd(base_image: Path, overlay_path: Path, size: str | None = None) -> list[str]:
+def build_cow_overlay_cmd(
+    base_image: Path, overlay_path: Path, size: str | None = None
+) -> list[str]:
     """Construct the qemu-img Copy-on-Write backing command without executing it."""
     cmd = [
         "qemu-img",
@@ -198,7 +535,9 @@ def build_cow_overlay_cmd(base_image: Path, overlay_path: Path, size: str | None
     return cmd
 
 
-def create_cow_overlay(base_image: Path, overlay_path: Path, size: str | None = None) -> Path:
+def create_cow_overlay(
+    base_image: Path, overlay_path: Path, size: str | None = None
+) -> Path:
     """Create a fast Copy-on-Write qcow2 delta overlay backed by an immutable base image."""
     if not base_image.is_file():
         raise FileNotFoundError(f"Base image not found: {base_image}")

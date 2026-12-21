@@ -58,10 +58,12 @@ class TestWebAPI(unittest.TestCase):
             create_web_server(engine=self.engine, port=0, bind_host="0.0.0.0")
 
     def test_security_headers_and_static_assets(self) -> None:
-        """Index HTML and JS return CSP, nosniff, and X-Frame-Options headers."""
+        """Index HTML and JS return CSP, frame-ancestors, nosniff, and X-Frame-Options."""
         status, hdrs, body = self._request("GET", "/")
         self.assertEqual(status, 200)
-        self.assertIn("default-src 'none'", hdrs.get("content-security-policy", ""))
+        csp = hdrs.get("content-security-policy", "")
+        self.assertIn("default-src 'none'", csp)
+        self.assertIn("frame-ancestors 'none'", csp)
         self.assertEqual(hdrs.get("x-content-type-options"), "nosniff")
         self.assertEqual(hdrs.get("x-frame-options"), "DENY")
         self.assertIn(b"PolyCTF", body)
@@ -73,15 +75,38 @@ class TestWebAPI(unittest.TestCase):
         """Evil Host headers and POST without X-PolyCTF-Request or bad Origin are blocked."""
         status, _, _ = self._request("GET", "/api/doctor", headers={"Host": "evil.example:8787"})
         self.assertEqual(status, 403)
-        post_no_hdr, _, _ = self._request("POST", "/api/vm/down", body={"track_id": "pilot-01", "os_id": "debian64"})
+        post_no_hdr, _, _ = self._request("POST", "/api/vm/down", body={"track_id": "pilot-01", "os_id": "debian"})
         self.assertEqual(post_no_hdr, 403)
         post_bad_origin, _, _ = self._request(
             "POST",
             "/api/vm/down",
-            body={"track_id": "pilot-01", "os_id": "debian64"},
+            body={"track_id": "pilot-01", "os_id": "debian"},
             headers={"X-PolyCTF-Request": "1", "Origin": "https://evil.example"},
         )
         self.assertEqual(post_bad_origin, 403)
+
+    def test_catalog_compare_attackbox_and_missing_track(self) -> None:
+        """Verify catalog, compare, attackbox endpoints and 404 on unknown track."""
+        missing_status, _, _ = self._request("GET", "/api/tracks/does-not-exist")
+        self.assertEqual(missing_status, 404)
+
+        cat_status, _, cat_raw = self._request("GET", "/api/catalog")
+        self.assertEqual(cat_status, 200)
+        cat = json.loads(cat_raw)
+        self.assertIn("vm_oses", cat)
+
+        cmp_status, _, cmp_raw = self._request("GET", "/api/compare/pilot-01")
+        self.assertEqual(cmp_status, 200)
+        self.assertEqual(json.loads(cmp_raw)["track_id"], "pilot-01")
+
+        ab_status, _, ab_raw = self._request(
+            "POST",
+            "/api/attackbox/up",
+            body={"os_id": "debian", "mode": "vm", "dry_run": True},
+            headers={"X-PolyCTF-Request": "1"},
+        )
+        self.assertEqual(ab_status, 200)
+        self.assertIn("os_id", json.loads(ab_raw))
 
     def test_vm_dry_run_and_flag_submission_flow(self) -> None:
         """End-to-end API flow for tracks, dry-run VM up/down, and dynamic flag submit."""

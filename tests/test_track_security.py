@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import random
 import shutil
 import tempfile
 import unittest
@@ -12,10 +14,14 @@ from polyctf.core.security import (
     PolyCTFSecurityError,
     ensure_loopback_host,
     ensure_within,
+    escape_qemu_opt,
     validate_git_source,
+    validate_hex_digest,
     validate_https_url,
     validate_identifier,
     validate_port,
+    validate_safe_filename,
+    validate_unix_socket_path,
 )
 from polyctf.core.tracks import builtin_tracks_dir, import_track_pack
 
@@ -42,25 +48,87 @@ class TestSecurityAndTracks(unittest.TestCase):
             with self.assertRaises(PolyCTFSecurityError):
                 validate_port(bad_port)
 
-    def test_path_containment_blocks_escape(self) -> None:
-        """ensure_within rejects paths escaping the base directory."""
+    def test_path_containment_and_symlink_escape(self) -> None:
+        """ensure_within rejects traversal and symlinks pointing outside base_dir."""
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp) / "sandbox"
+            root = Path(tmp)
+            base = root / "sandbox"
+            outside = root / "outside.txt"
             base.mkdir()
+            outside.write_text("secret", encoding="utf-8")
             ok = ensure_within(base, Path("nested/file.txt"))
             self.assertTrue(ok.is_relative_to(base.resolve()))
             with self.assertRaises(PolyCTFSecurityError):
                 ensure_within(base, Path("../escape.txt"))
+            if os.name == "posix":
+                link = base / "escape_link"
+                link.symlink_to(outside)
+                with self.assertRaises(PolyCTFSecurityError):
+                    ensure_within(base, Path("escape_link"))
 
-    def test_git_and_https_url_validation(self) -> None:
-        """Forbidden protocols and option injection are rejected."""
-        self.assertEqual(validate_https_url("https://cloud.debian.org/a.qcow2"), "https://cloud.debian.org/a.qcow2")
-        with self.assertRaises(PolyCTFSecurityError):
-            validate_https_url("http://cloud.debian.org/a.qcow2")
-        for bad_git in ("--upload-pack=sh", "file:///etc/passwd", "ext::sh -c id", "git://host/repo", "http://x/y"):
+    def test_https_url_allowlist_and_userinfo_rejection(self) -> None:
+        """HTTPS validation blocks userinfo spoofing, control chars, and disallowed hosts."""
+        allowed = frozenset({"cloud.debian.org"})
+        url = "https://cloud.debian.org/a.qcow2"
+        self.assertEqual(validate_https_url(url, allowed_hosts=allowed), url)
+        bad_urls = (
+            "http://cloud.debian.org/a.qcow2",
+            "https://user:pass@cloud.debian.org/a.qcow2",
+            "https://cloud.debian.org@evil.example/a.qcow2",
+            "https://evil.example/a.qcow2",
+            "https://cloud.debian.org/a.qcow2\r\nX: 1",
+            "https://cloud.debian.org/a b.qcow2",
+        )
+        for bad in bad_urls:
+            with self.subTest(bad=bad):
+                with self.assertRaises(PolyCTFSecurityError):
+                    validate_https_url(bad, allowed_hosts=allowed)
+
+    def test_git_source_validation_and_deterministic_fuzz(self) -> None:
+        """Forbidden protocols, command separators, and option injection are rejected."""
+        fixed_bad = (
+            "--upload-pack=sh",
+            "file:///etc/passwd",
+            "ext::sh -c id",
+            "git://host/repo",
+            "http://x/y",
+            "git@github.com:org/repo;id",
+            "git@github.com:org/repo --upload-pack=id",
+            "git@github.com:../escape",
+            "git@github.com:org/repo\nmalicious",
+            "https://user:pass@github.com/org/repo.git",
+        )
+        for bad_git in fixed_bad:
+            with self.subTest(bad_git=bad_git):
+                with self.assertRaises(PolyCTFSecurityError):
+                    validate_git_source(bad_git)
+        rng = random.Random(20261221)
+        tokens = (";", "\n", "\r", "\x00", " ", "`", "$(id)", "--upload-pack=x", "..")
+        for _ in range(30):
+            tok = rng.choice(tokens)
             with self.assertRaises(PolyCTFSecurityError):
-                validate_git_source(bad_git)
+                validate_git_source(f"git@example.com:org/repo{tok}end")
         self.assertEqual(validate_git_source("https://github.com/GabrielFrigo4/polyctf.git")[0], "git")
+        self.assertEqual(validate_git_source("git@github.com:GabrielFrigo4/polyctf.git")[0], "git")
+
+    def test_new_security_helpers(self) -> None:
+        """validate_hex_digest, validate_safe_filename, escape_qemu_opt, and socket path guard work."""
+        self.assertEqual(validate_hex_digest("A" * 64, "sha256"), "a" * 64)
+        self.assertEqual(validate_hex_digest("b" * 128, "sha512"), "b" * 128)
+        with self.assertRaises(PolyCTFSecurityError):
+            validate_hex_digest("z" * 64, "sha256")
+        with self.assertRaises(PolyCTFSecurityError):
+            validate_hex_digest("a" * 32, "md5")
+        self.assertEqual(validate_safe_filename("debian-13.qcow2"), "debian-13.qcow2")
+        for bad_name in ("../a", "a/b", "a\\b", ".hidden", "CON.txt"):
+            with self.assertRaises(PolyCTFSecurityError):
+                validate_safe_filename(bad_name)
+        self.assertEqual(escape_qemu_opt("/safe/path.qcow2"), "/safe/path.qcow2")
+        with self.assertRaises(PolyCTFSecurityError):
+            escape_qemu_opt("/bad,readonly=off")
+        self.assertEqual(validate_unix_socket_path(Path("/tmp/a.sock")), Path("/tmp/a.sock"))
+        with self.assertRaises(PolyCTFSecurityError):
+            validate_unix_socket_path(Path("/" + "a" * 105 + ".sock"))
 
     def test_local_track_pack_import(self) -> None:
         """Importing a local Track Pack validates track.toml and copies into destination."""

@@ -16,8 +16,8 @@ class TestStateStore(unittest.TestCase):
         """Duplicate solves do not double-count points."""
         with tempfile.TemporaryDirectory() as tmp:
             store = StateStore(Path(tmp) / "state.db")
-            self.assertTrue(store.record_solve("pilot-01", "debian64", 1, 100))
-            self.assertFalse(store.record_solve("pilot-01", "debian64", 1, 100))
+            self.assertTrue(store.record_solve("pilot-01", "debian", 1, 100))
+            self.assertFalse(store.record_solve("pilot-01", "debian", 1, 100))
             self.assertTrue(store.record_solve("pilot-01", "openbsd", 1, 100))
             self.assertEqual(store.total_score(), 200)
             self.assertEqual(len(store.get_solves("pilot-01")), 2)
@@ -25,18 +25,19 @@ class TestStateStore(unittest.TestCase):
     def test_instance_crud_and_stale_pid_reconciliation(self) -> None:
         """Dead running PIDs are reconciled to stopped without crashing."""
         with tempfile.TemporaryDirectory() as tmp:
-            store = StateStore(Path(tmp) / "state.db")
+            base = Path(tmp)
+            store = StateStore(base / "state.db")
             store.upsert_instance(
                 {
                     "track_id": "pilot-01",
                     "os_id": "freebsd",
                     "pid": 999999,
                     "status": "running",
-                    "overlay_path": "/tmp/overlay.qcow2",
-                    "seed_path": "/tmp/seed.iso",
+                    "overlay_path": str(base / "overlay.qcow2"),
+                    "seed_path": str(base / "seed.iso"),
                     "ports": {"22": 22222, "8081": 28081},
-                    "serial_sock": "/tmp/s.sock",
-                    "monitor_sock": "/tmp/m.sock",
+                    "serial_sock": str(base / "s.sock"),
+                    "monitor_sock": str(base / "m.sock"),
                 }
             )
             fetched = store.get_instance("pilot-01", "freebsd")
@@ -44,7 +45,7 @@ class TestStateStore(unittest.TestCase):
             self.assertEqual(fetched["ports"]["22"], 22222)
 
             reconciled = store.reconcile_stale_pids()
-            self.assertEqual(reconciled, ["pilot-01-freebsd"])
+            self.assertEqual(reconciled, ["target:qemu:pilot-01:freebsd"])
             after = store.get_instance("pilot-01", "freebsd")
             self.assertEqual(after["status"], "stopped")
             self.assertIsNone(after["pid"])

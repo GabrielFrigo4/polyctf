@@ -23,8 +23,8 @@
 
 ## 3. Contrato e Soberanias (PolyCTF)
 
-- **Stack e papel:** Orquestrador local offline de CTF Multi-SO (Debian 64, FreeBSD, OpenBSD Hardcore) em Python 3.11+ stdlib puro, QEMU user-mode (`127.0.0.1`), CoW `qcow2` e Web UI local.
-- **Soberanias intocáveis:** Zero dependências externas pip/npm, zero privilégios root, isolamento estrito em `127.0.0.1` (`restrict=on`), flags dinâmicas HMAC-SHA256 e `track.toml` declarativo.
+- **Stack e papel:** Orquestrador local offline de CTF Multi-SO em 4 secoes (Containers de Sistema, VMs nos 7 SOs, Trilhas Especializadas por SO e Binary Exploitation Cross-OS) + AttackBox descartavel, em Python 3.11+ stdlib puro e Web UI local.
+- **Soberanias intocaveis:** Zero dependencias externas pip/npm, zero-hardcoding de releases (descoberta dinamica com allowlist HTTPS), VMs QEMU 100% unprivileged (`127.0.0.1`, `restrict=on`, arena `net1` UNIX/loopback), containers de sistema (`incus`/`jail`/`zone`) estritamente opt-in (`--allow-system-containers`), flags dinamicas HMAC-SHA256 e `track.toml` v2 declarativo.
 
 <!-- template:sync:local:end repo -->
 

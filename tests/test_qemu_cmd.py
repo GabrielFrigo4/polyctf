@@ -43,21 +43,26 @@ class TestQemuAndHypervisor(unittest.TestCase):
 
     def test_qemu_cmd_rejects_non_loopback_bind(self) -> None:
         """Binding QEMU hostfwd to 0.0.0.0 is blocked."""
-        spec = VmLaunchSpec(
-            track_id="pilot-01",
-            os_id="debian64",
-            overlay_path=Path("/tmp/o.qcow2"),
-            seed_path=Path("/tmp/s.iso"),
-            runtime_dir=Path("/tmp"),
-            port_forwards={22: 22222},
-        )
-        with self.assertRaises(PolyCTFSecurityError):
-            build_qemu_cmd(spec, bind_host="0.0.0.0")
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime = Path(tmp)
+            spec = VmLaunchSpec(
+                track_id="pilot-01",
+                os_id="debian",
+                overlay_path=runtime / "o.qcow2",
+                seed_path=runtime / "s.iso",
+                runtime_dir=runtime,
+                port_forwards={22: 22222},
+            )
+            with self.assertRaises(PolyCTFSecurityError):
+                build_qemu_cmd(spec, bind_host="0.0.0.0")
 
     def test_cow_overlay_cmd_explicit_backing_format(self) -> None:
         """qemu-img CoW command explicitly passes -F qcow2 to prevent format probing."""
-        cmd = build_cow_overlay_cmd(Path("/tmp/base.qcow2"), Path("/tmp/delta.qcow2"))
-        self.assertEqual(cmd[:6], ["qemu-img", "create", "-f", "qcow2", "-F", "qcow2"])
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "base.qcow2"
+            delta = Path(tmp) / "delta.qcow2"
+            cmd = build_cow_overlay_cmd(base, delta)
+            self.assertEqual(cmd[:6], ["qemu-img", "create", "-f", "qcow2", "-F", "qcow2"])
 
     def test_allocate_loopback_ports_and_mac_determinism(self) -> None:
         """Allocated ports are distinct valid TCP ports and MAC is deterministic."""

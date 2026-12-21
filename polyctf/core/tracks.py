@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from polyctf.core.catalog import DEFAULT_MITIGATIONS, SECTIONS, VM_OS_IDS, normalize_os_id
 from polyctf.core.security import (
     PolyCTFSecurityError,
     ensure_within,
@@ -20,7 +21,26 @@ from polyctf.core.security import (
     validate_port,
 )
 
-PILOT_OS_IDS = frozenset({"debian64", "freebsd", "openbsd"})
+PILOT_OS_IDS = frozenset({"debian", "debian64", "freebsd", "openbsd"})
+VALID_RUNTIMES = frozenset({"qemu", "incus", "jail", "zone"})
+VALID_HOST_OS = frozenset({"any", "linux", "freebsd", "illumos"})
+
+
+def _normalize_str_tuple(raw: Any) -> tuple[str, ...]:
+    if not isinstance(raw, list):
+        return ()
+    return tuple(str(item).strip() for item in raw if str(item).strip())
+
+
+def _normalize_mitigations(raw: Any) -> dict[str, dict[str, str]]:
+    if not isinstance(raw, dict):
+        return {}
+    result: dict[str, dict[str, str]] = {}
+    for os_key, data in raw.items():
+        clean_os = normalize_os_id(validate_identifier(os_key, "os_id"))
+        if isinstance(data, dict):
+            result[clean_os] = {str(k): str(v) for k, v in data.items()}
+    return result
 
 
 @dataclass(frozen=True)
@@ -36,11 +56,20 @@ class LevelSpec:
     briefing: str
     hints: tuple[str, ...] = field(default_factory=tuple)
     os_notes: dict[str, str] = field(default_factory=dict)
+    tier: str = "foundation"
+    module: str = ""
+    ephemeral_containers: bool = False
+    learning_goal: str = ""
+    atomic_skills: tuple[str, ...] = field(default_factory=tuple)
+    defense_introduced: str = ""
+    remediation_note: str = ""
+    mitigations: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize level metadata to a JSON-compatible dictionary."""
         data = asdict(self)
         data["hints"] = list(self.hints)
+        data["atomic_skills"] = list(self.atomic_skills)
         return data
 
 
@@ -57,6 +86,13 @@ class TrackSpec:
     flag_env_override: str
     levels: tuple[LevelSpec, ...]
     root_dir: Path
+    section: str = "vms"
+    runtime: str = "qemu"
+    host_os: str = "any"
+    primary_os: str = ""
+    style: str = "classic"
+    unlock_writeup_on_solve: bool = True
+    writeup_path: Path | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize track metadata to a JSON-compatible dictionary."""
@@ -68,6 +104,13 @@ class TrackSpec:
             "supported_oses": list(self.supported_oses),
             "dynamic_flag_dir": self.dynamic_flag_dir,
             "flag_env_override": self.flag_env_override,
+            "section": self.section,
+            "runtime": self.runtime,
+            "host_os": self.host_os,
+            "primary_os": self.primary_os,
+            "style": self.style,
+            "unlock_writeup_on_solve": self.unlock_writeup_on_solve,
+            "has_writeup": bool(self.writeup_path and self.writeup_path.is_file()),
             "levels": [lvl.to_dict() for lvl in self.levels],
         }
 
@@ -97,7 +140,26 @@ def load_track(track_dir: Path) -> TrackSpec:
     raw_oses = meta.get("supported_oses", [])
     if not isinstance(raw_oses, list) or not raw_oses:
         raise PolyCTFSecurityError("track.supported_oses must be a non-empty list")
-    supported_oses = tuple(validate_identifier(o, "os_id") for o in raw_oses)
+    normalized_oses: list[str] = []
+    for item in raw_oses:
+        norm = normalize_os_id(validate_identifier(item, "os_id"))
+        if norm not in normalized_oses:
+            normalized_oses.append(norm)
+    supported_oses = tuple(normalized_oses)
+
+    section = str(meta.get("section", "vms")).strip().lower()
+    if section not in SECTIONS:
+        section = "vms"
+    runtime = str(meta.get("runtime", "qemu")).strip().lower()
+    if runtime not in VALID_RUNTIMES:
+        runtime = "qemu"
+    host_os = str(meta.get("host_os", "any")).strip().lower()
+    if host_os not in VALID_HOST_OS:
+        host_os = "any"
+    raw_primary = str(meta.get("primary_os", "")).strip()
+    primary_os = normalize_os_id(validate_identifier(raw_primary, "primary_os")) if raw_primary else ""
+    style = str(meta.get("style", "classic")).strip() or "classic"
+    unlock_writeup = bool(meta.get("unlock_writeup_on_solve", True))
 
     flags_cfg = raw.get("flags", {})
     dynamic_dir = str(flags_cfg.get("dynamic_dir", "/var/lib/polyctf")).strip()
@@ -122,13 +184,13 @@ def load_track(track_dir: Path) -> TrackSpec:
         flag_file = str(entry.get("flag_file", f"flag{num}.txt")).strip()
         if "/" in flag_file or "\\" in flag_file or ".." in flag_file:
             raise PolyCTFSecurityError(f"Invalid flag_file: {flag_file!r}")
-        raw_hints = entry.get("hints", [])
-        hints = tuple(str(h) for h in raw_hints) if isinstance(raw_hints, list) else ()
+        hints = _normalize_str_tuple(entry.get("hints", []))
         raw_notes = entry.get("os_notes", {})
-        os_notes = {
-            validate_identifier(k, "os_id"): str(v)
-            for k, v in (raw_notes.items() if isinstance(raw_notes, dict) else [])
-        }
+        os_notes: dict[str, str] = {}
+        if isinstance(raw_notes, dict):
+            for k, v in raw_notes.items():
+                clean_k = normalize_os_id(validate_identifier(k, "os_id"))
+                os_notes[clean_k] = str(v)
         levels.append(
             LevelSpec(
                 number=num,
@@ -140,9 +202,20 @@ def load_track(track_dir: Path) -> TrackSpec:
                 briefing=str(entry.get("briefing", "")).strip(),
                 hints=hints,
                 os_notes=os_notes,
+                tier=str(entry.get("tier", "foundation")).strip() or "foundation",
+                module=str(entry.get("module", "")).strip(),
+                ephemeral_containers=bool(entry.get("ephemeral_containers", False)),
+                learning_goal=str(entry.get("learning_goal", "")).strip(),
+                atomic_skills=_normalize_str_tuple(entry.get("atomic_skills", [])),
+                defense_introduced=str(entry.get("defense_introduced", "")).strip(),
+                remediation_note=str(entry.get("remediation_note", "")).strip(),
+                mitigations=_normalize_mitigations(entry.get("mitigations", {})),
             )
         )
     levels.sort(key=lambda item: item.number)
+    resolved_root = track_dir.resolve()
+    candidate_writeup = ensure_within(resolved_root, Path("writeup.md"))
+    writeup_path = candidate_writeup if candidate_writeup.is_file() else None
     return TrackSpec(
         track_id=track_id,
         codename=codename,
@@ -152,8 +225,65 @@ def load_track(track_dir: Path) -> TrackSpec:
         dynamic_flag_dir=dynamic_dir,
         flag_env_override=env_override,
         levels=tuple(levels),
-        root_dir=track_dir.resolve(),
+        root_dir=resolved_root,
+        section=section,
+        runtime=runtime,
+        host_os=host_os,
+        primary_os=primary_os,
+        style=style,
+        unlock_writeup_on_solve=unlock_writeup,
+        writeup_path=writeup_path,
     )
+
+
+def compare_track_oses(track: TrackSpec, os_ids: list[str] | None = None) -> dict[str, Any]:
+    """Build a structured cross-OS comparison table for a track."""
+    if os_ids:
+        selected = [normalize_os_id(validate_identifier(item, "os_id")) for item in os_ids]
+    else:
+        selected = list(track.supported_oses) if track.supported_oses else list(VM_OS_IDS)
+    deduped: list[str] = []
+    for item in selected:
+        if item not in deduped:
+            deduped.append(item)
+    rows: list[dict[str, Any]] = []
+    for lvl in track.levels:
+        per_os: dict[str, dict[str, Any]] = {}
+        for os_id in deduped:
+            base_mit = dict(DEFAULT_MITIGATIONS.get(os_id, {}))
+            lvl_mit = lvl.mitigations.get(os_id, {})
+            merged_mit = {**base_mit, **lvl_mit}
+            per_os[os_id] = {
+                "note": lvl.os_notes.get(os_id, ""),
+                "mitigations": merged_mit,
+            }
+        rows.append(
+            {
+                "level": lvl.number,
+                "title": lvl.title,
+                "category": lvl.category,
+                "tier": lvl.tier,
+                "module": lvl.module,
+                "ephemeral_containers": lvl.ephemeral_containers,
+                "os_data": per_os,
+            }
+        )
+    return {
+        "track_id": track.track_id,
+        "codename": track.codename,
+        "section": track.section,
+        "runtime": track.runtime,
+        "os_ids": deduped,
+        "levels": rows,
+    }
+
+
+def read_track_writeup(track: TrackSpec) -> str:
+    """Safely read a track writeup.md inside track.root_dir if present."""
+    target = ensure_within(track.root_dir, Path("writeup.md"))
+    if not target.is_file():
+        return ""
+    return target.read_text(encoding="utf-8")
 
 
 def builtin_tracks_dir() -> Path:

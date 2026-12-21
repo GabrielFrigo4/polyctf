@@ -7,7 +7,25 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from polyctf.core.attackbox import (
+    AttackBoxSpec,
+    build_attackbox_plan,
+    format_attackbox_commands,
+    render_attackbox_userdata,
+)
+from polyctf.core.catalog import (
+    CONTAINER_PROFILES,
+    get_catalog_payload,
+    normalize_os_id,
+)
 from polyctf.core.cloudinit import build_seed_iso, render_seed_files, render_serial_bootstrap
+from polyctf.core.containers import (
+    ContainerLaunchSpec,
+    build_container_cmd,
+    detect_container_host,
+    probe_container_runtimes,
+    stop_container_cmd,
+)
 from polyctf.core.flags import generate_track_flags, load_or_create_secret, verify_flag
 from polyctf.core.hypervisor import (
     VmLaunchSpec,
@@ -20,11 +38,17 @@ from polyctf.core.hypervisor import (
 from polyctf.core.images import base_image_path, create_cow_overlay, get_image_spec
 from polyctf.core.security import PolyCTFSecurityError, validate_identifier, validate_level
 from polyctf.core.state import StateStore, get_data_dir
-from polyctf.core.tracks import TrackSpec, discover_tracks, import_track_pack
+from polyctf.core.tracks import (
+    TrackSpec,
+    compare_track_oses,
+    discover_tracks,
+    import_track_pack,
+    read_track_writeup,
+)
 
 
 class PolyCTFEngine:
-    """Facade coordinating tracks, dynamic flags, VM lifecycle, and SQLite state."""
+    """Facade coordinating tracks, dynamic flags, VM/container lifecycle, AttackBox, and SQLite state."""
 
     def __init__(self, data_dir: Path | None = None, extra_track_dirs: list[Path] | None = None) -> None:
         self.data_dir = (data_dir or get_data_dir()).resolve()
@@ -37,14 +61,42 @@ class PolyCTFEngine:
         self._extra_track_dirs = [self.user_tracks_dir] + (extra_track_dirs or [])
 
     def run_doctor(self) -> dict[str, Any]:
-        """Return host readiness, hypervisor capabilities, and data paths."""
+        """Return host readiness, hypervisor and container capabilities, and data paths."""
         info = doctor()
+        host_os = detect_container_host()
+        runtimes = probe_container_runtimes()
+        profile = CONTAINER_PROFILES.get(host_os)
         info["data_dir"] = str(self.data_dir)
+        info["host_os"] = host_os
+        info["container_runtimes"] = runtimes
+        info["container_profile"] = profile
         return info
 
-    def list_tracks(self) -> list[TrackSpec]:
-        """Return all discovered built-in and imported Track Packs."""
-        return list(discover_tracks(self._extra_track_dirs).values())
+    def get_catalog(self) -> dict[str, Any]:
+        """Return the canonical catalog payload enriched with detected host info."""
+        payload = dict(get_catalog_payload())
+        payload["detected_host_os"] = detect_container_host()
+        payload["container_runtimes"] = probe_container_runtimes()
+        return payload
+
+    def list_tracks(
+        self,
+        section: str | None = None,
+        os_id: str | None = None,
+        host_os: str | None = None,
+    ) -> list[TrackSpec]:
+        """Return discovered Track Packs filtered optionally by section, OS, and host OS."""
+        tracks = list(discover_tracks(self._extra_track_dirs).values())
+        if section:
+            clean_sec = validate_identifier(section, "section")
+            tracks = [t for t in tracks if t.section == clean_sec]
+        if os_id:
+            clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
+            tracks = [t for t in tracks if clean_os in t.supported_oses or t.primary_os == clean_os]
+        if host_os:
+            clean_host = host_os.strip().lower()
+            tracks = [t for t in tracks if t.host_os in ("any", clean_host)]
+        return tracks
 
     def get_track(self, track_id: str) -> TrackSpec:
         """Fetch a single validated TrackSpec by ID."""
@@ -54,6 +106,35 @@ class PolyCTFEngine:
             raise KeyError(f"Unknown track: {clean}")
         return tracks[clean]
 
+    def compare_track(self, track_id: str, os_ids: list[str] | None = None) -> dict[str, Any]:
+        """Return a cross-OS comparison table for the requested track."""
+        track = self.get_track(track_id)
+        return compare_track_oses(track, os_ids=os_ids)
+
+    def get_writeup(
+        self,
+        track_id: str,
+        os_id: str,
+        level: int,
+        reveal: bool = False,
+    ) -> dict[str, Any]:
+        """Return the track writeup when the level is solved or reveal is explicitly True."""
+        track = self.get_track(track_id)
+        clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
+        clean_level = validate_level(level)
+        solved = self.store.is_level_solved(track.track_id, clean_os, clean_level)
+        unlocked = solved or reveal or (not track.unlock_writeup_on_solve)
+        content = read_track_writeup(track) if unlocked else ""
+        return {
+            "track_id": track.track_id,
+            "os_id": clean_os,
+            "level": clean_level,
+            "solved": solved,
+            "unlocked": unlocked,
+            "has_writeup": bool(track.writeup_path and track.writeup_path.is_file()),
+            "content": content,
+        }
+
     def import_track(self, source: str) -> TrackSpec:
         """Safely import a Track Pack and register it in SQLite state."""
         spec = import_track_pack(source, self.user_tracks_dir)
@@ -61,31 +142,42 @@ class PolyCTFEngine:
         return spec
 
     def state_snapshot(self) -> dict[str, Any]:
-        """Reconcile stale PIDs and return current score, solves, and instances."""
+        """Reconcile stale PIDs and return current score, solves, instances, and AttackBox state."""
         self.store.reconcile_stale_pids()
         return {
             "score": self.store.total_score(),
             "solves": self.store.get_solves(),
-            "instances": self.store.list_instances(),
+            "instances": self.store.list_instances(role="target"),
+            "attackbox": self.store.get_attackbox_instance(),
         }
 
     def submit_flag(self, track_id: str, os_id: str, level: int, flag: str) -> dict[str, Any]:
         """Verify a submitted flag in constant time and record points if valid."""
         track = self.get_track(track_id)
-        clean_os = validate_identifier(os_id, "os_id")
+        clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
         if clean_os not in track.supported_oses:
             raise PolyCTFSecurityError(f"OS {clean_os!r} is not supported by track {track.track_id!r}")
         lvl_spec = track.get_level(validate_level(level))
         ok = verify_flag(flag, track.track_id, clean_os, lvl_spec.number, self.secret)
+        if not ok and clean_os == "debian":
+            ok = verify_flag(flag, track.track_id, "debian64", lvl_spec.number, self.secret)
         already_solved = False
         if ok:
-            created = self.store.record_solve(track.track_id, clean_os, lvl_spec.number, lvl_spec.points)
+            created = self.store.record_solve(
+                track.track_id,
+                clean_os,
+                lvl_spec.number,
+                lvl_spec.points,
+                runtime=track.runtime,
+                section=track.section,
+            )
             already_solved = not created
         return {
             "valid": ok,
             "already_solved": already_solved,
             "points": lvl_spec.points if ok else 0,
             "total_score": self.store.total_score(),
+            "writeup_unlocked": bool(ok and track.writeup_path and track.writeup_path.is_file()),
         }
 
     def up_vm(
@@ -95,12 +187,23 @@ class PolyCTFEngine:
         dry_run: bool = False,
         ram_mb: int = 1024,
         cpus: int = 2,
+        runtime: str = "qemu",
+        allow_system_containers: bool = False,
     ) -> dict[str, Any]:
-        """Prepare CoW overlay, NoCloud seed with dynamic flags, and launch or dry-run VM."""
+        """Prepare artifacts and launch or dry-run a track VM (QEMU) or system container."""
         track = self.get_track(track_id)
-        clean_os = validate_identifier(os_id, "os_id")
+        clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
+        clean_runtime = validate_identifier(runtime, "runtime")
         if clean_os not in track.supported_oses:
             raise PolyCTFSecurityError(f"OS {clean_os!r} not supported by {track.track_id}")
+        if clean_runtime != "qemu":
+            return self._up_container(
+                track=track,
+                os_id=clean_os,
+                runtime=clean_runtime,
+                dry_run=dry_run,
+                allow_system_containers=allow_system_containers,
+            )
         img_spec = get_image_spec(clean_os)
         inst_dir = self.instances_dir / track.track_id / clean_os
         inst_dir.mkdir(parents=True, exist_ok=True)
@@ -143,6 +246,8 @@ class PolyCTFEngine:
         vm_name = f"polyctf-{track.track_id}-{clean_os}"
         serial_sock = str(inst_dir / f"{vm_name}.serial.sock")
         monitor_sock = str(inst_dir / f"{vm_name}.monitor.sock")
+        ssh_command = f"ssh -p {ports[22]} {img_spec.default_user}@127.0.0.1"
+        console_command = f"socat -,raw,echo=0 UNIX-CONNECT:{serial_sock}"
 
         pid: int | None = None
         status = "dry-run"
@@ -158,6 +263,9 @@ class PolyCTFEngine:
         record = {
             "track_id": track.track_id,
             "os_id": clean_os,
+            "role": "target",
+            "runtime": "qemu",
+            "host_os": detect_container_host(),
             "pid": pid,
             "status": status,
             "overlay_path": str(overlay),
@@ -165,50 +273,259 @@ class PolyCTFEngine:
             "ports": {str(k): v for k, v in ports.items()},
             "serial_sock": serial_sock,
             "monitor_sock": monitor_sock,
+            "ssh_command": ssh_command,
+            "console_command": console_command,
         }
         self.store.upsert_instance(record)
         return {
             **record,
             "iso_backend": iso_backend,
             "qemu_cmd": cmd,
-            "ssh_command": f"ssh -p {ports[22]} {img_spec.default_user}@127.0.0.1",
             "serial_bootstrap": render_serial_bootstrap(track.dynamic_flag_dir, flag_files)
             if img_spec.cloudinit_impl == "serial-bootstrap"
             else None,
         }
 
-    def down_vm(self, track_id: str, os_id: str) -> dict[str, Any]:
-        """Stop a running VM instance cleanly and update its SQLite status."""
+    def _up_container(
+        self,
+        track: TrackSpec,
+        os_id: str,
+        runtime: str,
+        dry_run: bool,
+        allow_system_containers: bool,
+    ) -> dict[str, Any]:
+        host_os = detect_container_host()
+        if not dry_run and not allow_system_containers:
+            raise PolyCTFSecurityError(
+                "System containers require explicit opt-in (allow_system_containers=true) or dry_run=true."
+            )
+        guest_ports = sorted({22, *(lvl.port for lvl in track.levels)})
+        ports = allocate_loopback_ports(guest_ports)
+        inst_dir = self.instances_dir / track.track_id / f"{runtime}-{os_id}"
+        inst_dir.mkdir(parents=True, exist_ok=True)
+        c_spec = ContainerLaunchSpec(
+            track_id=track.track_id,
+            os_id=os_id,
+            runtime=runtime,
+            host_os=host_os,
+            runtime_dir=inst_dir,
+            port_forwards=ports,
+        )
+        cmd = build_container_cmd(c_spec)
+        status = "dry-run"
+        pid: int | None = None
+        if not dry_run:
+            if not shutil.which(cmd[0]):
+                raise FileNotFoundError(f"Missing container runtime binary: {cmd[0]}")
+            subprocess.run(cmd, check=True, capture_output=True, text=True)
+            status = "running"
+        ssh_command = f"ssh -p {ports[22]} root@127.0.0.1"
+        console_command = " ".join(cmd)
+        record = {
+            "track_id": track.track_id,
+            "os_id": os_id,
+            "role": "target",
+            "runtime": runtime,
+            "host_os": host_os,
+            "pid": pid,
+            "status": status,
+            "overlay_path": "",
+            "seed_path": "",
+            "ports": {str(k): v for k, v in ports.items()},
+            "serial_sock": "",
+            "monitor_sock": "",
+            "ssh_command": ssh_command,
+            "console_command": console_command,
+        }
+        self.store.upsert_instance(record)
+        return {**record, "container_cmd": cmd}
+
+    def down_vm(self, track_id: str, os_id: str, runtime: str | None = None) -> dict[str, Any]:
+        """Stop a running VM or container instance cleanly and update its SQLite status."""
         clean_track = validate_identifier(track_id, "track_id")
-        clean_os = validate_identifier(os_id, "os_id")
-        existing = self.store.get_instance(clean_track, clean_os)
+        clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
+        existing = self.store.get_instance(clean_track, clean_os, role="target", runtime=runtime)
         stopped = False
         if existing:
-            stopped = stop_vm_pid(existing.get("pid"))
+            inst_runtime = str(existing.get("runtime", "qemu"))
+            if inst_runtime == "qemu":
+                stopped = stop_vm_pid(existing.get("pid"))
+            else:
+                stop_cmd = stop_container_cmd(clean_track, clean_os, inst_runtime)
+                if stop_cmd and shutil.which(stop_cmd[0]):
+                    subprocess.run(stop_cmd, check=False, capture_output=True, text=True)
+                    stopped = True
             existing["pid"] = None
             existing["status"] = "stopped"
             self.store.upsert_instance(existing)
         return {"track_id": clean_track, "os_id": clean_os, "stopped": stopped}
 
-    def reset_vm(self, track_id: str, os_id: str, dry_run: bool = False) -> dict[str, Any]:
+    def reset_vm(
+        self,
+        track_id: str,
+        os_id: str,
+        dry_run: bool = False,
+        runtime: str = "qemu",
+        allow_system_containers: bool = False,
+    ) -> dict[str, Any]:
         """Stop an instance, discard its CoW overlay and seed ISO, and recreate cleanly."""
-        self.down_vm(track_id, os_id)
-        inst_dir = self.instances_dir / validate_identifier(track_id, "track_id") / validate_identifier(os_id, "os_id")
+        self.down_vm(track_id, os_id, runtime=runtime)
+        clean_track = validate_identifier(track_id, "track_id")
+        clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
+        inst_dir = self.instances_dir / clean_track / clean_os
         for artifact in ("overlay.qcow2", "seed.iso"):
             path = inst_dir / artifact
             if path.exists():
                 path.unlink()
-        return self.up_vm(track_id, os_id, dry_run=dry_run)
+        return self.up_vm(
+            clean_track,
+            clean_os,
+            dry_run=dry_run,
+            runtime=runtime,
+            allow_system_containers=allow_system_containers,
+        )
+
+    def attackbox_status(self) -> dict[str, Any]:
+        """Reconcile PIDs and return current AttackBox instance state."""
+        self.store.reconcile_stale_pids()
+        inst = self.store.get_attackbox_instance()
+        return {
+            "active": bool(inst and inst.get("status") in ("running", "dry-run")),
+            "host_os": detect_container_host(),
+            "instance": inst,
+        }
+
+    def attackbox_up(
+        self,
+        os_id: str,
+        mode: str = "vm",
+        dry_run: bool = False,
+        ram_mb: int = 1024,
+        cpus: int = 2,
+        allow_system_containers: bool = False,
+    ) -> dict[str, Any]:
+        """Plan and start or dry-run an isolated AttackBox in VM or container mode."""
+        clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
+        clean_mode = mode.strip().lower()
+        if clean_mode not in ("vm", "container"):
+            raise PolyCTFSecurityError(f"Invalid AttackBox mode: {mode!r}")
+        host_os = detect_container_host()
+        if clean_mode == "container" and not dry_run and not allow_system_containers:
+            raise PolyCTFSecurityError(
+                "AttackBox container mode requires explicit opt-in (allow_system_containers=true) or dry_run=true."
+            )
+        ports = allocate_loopback_ports([22])
+        ssh_port = ports[22]
+        ab_dir = self.instances_dir / "attackbox" / f"{clean_mode}-{clean_os}"
+        ab_dir.mkdir(parents=True, exist_ok=True)
+        plan = build_attackbox_plan(
+            clean_os,
+            clean_mode,
+            host_os,
+            allow_system_containers=(allow_system_containers or dry_run),
+        )
+        runtime = str(plan.get("runtime", "qemu" if clean_mode == "vm" else "incus"))
+        instance_name = f"polyctf-attackbox-{clean_os}"
+        ssh_cmd, console_cmd = format_attackbox_commands(
+            ssh_port, clean_os, clean_mode, runtime, instance_name
+        )
+        commands = {"ssh_command": ssh_cmd, "console_command": console_cmd}
+        userdata = str(plan.get("userdata", render_attackbox_userdata(clean_os)))
+        if clean_mode == "container":
+            ct_spec = ContainerLaunchSpec(
+                name=instance_name,
+                track_id="attackbox",
+                os_id=clean_os,
+                runtime=runtime,
+                host_os=host_os,
+                port_forwards={22: ssh_port},
+            )
+            cmd = build_container_cmd(ct_spec, allow_system_containers=True)
+        else:
+            accel, _ = detect_host_accel()
+            img_spec = get_image_spec(clean_os)
+            vm_spec = VmLaunchSpec(
+                track_id="attackbox",
+                os_id=clean_os,
+                overlay_path=ab_dir / "overlay.qcow2",
+                seed_path=ab_dir / "seed.iso",
+                runtime_dir=ab_dir,
+                port_forwards={22: ssh_port},
+                ram_mb=ram_mb,
+                cpus=cpus,
+                uefi_required=img_spec.uefi_required,
+                accel=accel,
+                arena_socket=ab_dir / "arena.sock",
+                arena_role="client",
+                arena_mode="unix",
+            )
+            cmd = build_qemu_cmd(vm_spec, dry_run=dry_run)
+        pid: int | None = None
+        status = "dry-run"
+        if not dry_run and cmd:
+            if not shutil.which(cmd[0]):
+                raise FileNotFoundError(f"Missing binary for AttackBox: {cmd[0]}")
+            if clean_mode == "vm":
+                proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                pid = proc.pid
+            else:
+                subprocess.run(cmd, check=True, capture_output=True, text=True)
+            status = "running"
+
+        record = {
+            "track_id": "attackbox",
+            "os_id": clean_os,
+            "role": "attackbox",
+            "runtime": runtime,
+            "host_os": host_os,
+            "pid": pid,
+            "status": status,
+            "overlay_path": str(plan.get("overlay_path", "")),
+            "seed_path": str(plan.get("seed_path", "")),
+            "ports": {"22": ssh_port},
+            "serial_sock": str(plan.get("serial_sock", "")),
+            "monitor_sock": str(plan.get("monitor_sock", "")),
+            "ssh_command": str(commands.get("ssh", f"ssh -p {ssh_port} analyst@127.0.0.1")),
+            "console_command": str(commands.get("console", "")),
+        }
+        self.store.upsert_instance(record)
+        return {
+            **record,
+            "plan": plan,
+            "commands": commands,
+            "userdata_preview": userdata,
+        }
+
+    def attackbox_down(self) -> dict[str, Any]:
+        """Stop the active AttackBox instance if present."""
+        existing = self.store.get_attackbox_instance()
+        stopped = False
+        if existing:
+            inst_runtime = str(existing.get("runtime", "qemu"))
+            if inst_runtime == "qemu":
+                stopped = stop_vm_pid(existing.get("pid"))
+            else:
+                stop_cmd = stop_container_cmd("attackbox", str(existing["os_id"]), inst_runtime)
+                if stop_cmd and shutil.which(stop_cmd[0]):
+                    subprocess.run(stop_cmd, check=False, capture_output=True, text=True)
+                    stopped = True
+            existing["pid"] = None
+            existing["status"] = "stopped"
+            self.store.upsert_instance(existing)
+        return {"stopped": stopped, "instance": existing}
 
     @staticmethod
     def _load_provision_script(track: TrackSpec, os_id: str) -> str:
-        mapping = {
-            "debian64": "provision_debian.sh",
-            "freebsd": "provision_freebsd.sh",
-            "openbsd": "provision_openbsd.sh",
-        }
-        script_name = mapping.get(os_id)
-        if not script_name:
-            return ""
-        candidate = track.root_dir / "level2_host" / script_name
-        return candidate.read_text(encoding="utf-8") if candidate.is_file() else ""
+        clean_os = normalize_os_id(os_id)
+        candidates = (
+            f"provision_{clean_os}.sh",
+            "provision_debian.sh" if clean_os == "debian" else "",
+        )
+        for script_name in candidates:
+            if not script_name:
+                continue
+            for folder in ("level2_host", "provision"):
+                candidate = track.root_dir / folder / script_name
+                if candidate.is_file():
+                    return candidate.read_text(encoding="utf-8")
+        return ""

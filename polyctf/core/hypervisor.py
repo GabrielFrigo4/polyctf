@@ -10,12 +10,21 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from polyctf.core.catalog import CONTAINER_PROFILES, normalize_os_id
 from polyctf.core.cloudinit import detect_iso_tool
-from polyctf.core.security import ensure_loopback_host, validate_identifier, validate_port
+from polyctf.core.containers import detect_container_host, probe_container_runtimes
+from polyctf.core.security import (
+    PolyCTFSecurityError,
+    ensure_loopback_host,
+    escape_qemu_opt,
+    validate_identifier,
+    validate_port,
+)
 
 OVMF_CANDIDATES = (
     Path("/usr/share/OVMF/OVMF_CODE.fd"),
@@ -23,6 +32,12 @@ OVMF_CANDIDATES = (
     Path("/usr/local/share/uefi-firmware/BHYVE_UEFI.fd"),
     Path("/usr/local/share/qemu/edk2-x86_64-code.fd"),
     Path("/opt/homebrew/share/qemu/edk2-x86_64-code.fd"),
+)
+
+OVMF_VARS_CANDIDATES = (
+    Path("/usr/share/OVMF/OVMF_VARS.fd"),
+    Path("/usr/share/edk2/ovmf/OVMF_VARS.fd"),
+    Path("/usr/local/share/qemu/edk2-i386-vars.fd"),
 )
 
 
@@ -41,6 +56,23 @@ class VmLaunchSpec:
     uefi_required: bool = False
     accel: str = "tcg"
     qemu_binary: str = "qemu-system-x86_64"
+    arena_socket: Path | None = None
+    arena_port: int | None = None
+    arena_role: str = ""
+    arena_mode: str = "unix"
+
+
+def _escape_qemu_opt(value: str) -> str:
+    return escape_qemu_opt(value)
+
+
+def _validate_unix_sock_path(path: Path) -> str:
+    raw = str(path)
+    if len(raw.encode("utf-8")) >= 100:
+        raise PolyCTFSecurityError(
+            f"Unix socket path exceeds safe sun_path limit (<100 bytes): {raw!r}"
+        )
+    return _escape_qemu_opt(raw)
 
 
 def _probe_qemu_accels(qemu_bin: str) -> set[str]:
@@ -55,7 +87,7 @@ def _probe_qemu_accels(qemu_bin: str) -> set[str]:
             timeout=5,
         )
         return {line.strip().lower() for line in res.stdout.splitlines() if line.strip()}
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         return set()
 
 
@@ -80,29 +112,44 @@ def detect_host_accel(qemu_bin: str = "qemu-system-x86_64") -> tuple[str, str]:
 
 
 def locate_ovmf() -> Path | None:
-    """Locate an installed UEFI OVMF firmware file if available on the host."""
+    """Locate an installed UEFI OVMF firmware code file if available on the host."""
     for candidate in OVMF_CANDIDATES:
         if candidate.is_file():
             return candidate
     return None
 
 
+def locate_ovmf_vars() -> Path | None:
+    """Locate an installed UEFI OVMF variables template file if available."""
+    for candidate in OVMF_VARS_CANDIDATES:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def doctor() -> dict[str, Any]:
-    """Run a non-destructive host capability and dependency check."""
+    """Run a non-destructive host capability, hypervisor, and container runtime check."""
     qemu_bin = shutil.which("qemu-system-x86_64")
     qemu_img = shutil.which("qemu-img")
     git_bin = shutil.which("git")
     iso_tool = detect_iso_tool()
     accel, cpu_model = detect_host_accel()
     ovmf = locate_ovmf()
+    host_os = detect_container_host()
+    runtimes = probe_container_runtimes()
+    raw_profile = CONTAINER_PROFILES.get(host_os)
+    container_profile = (
+        {**raw_profile, "oses": list(raw_profile["oses"])} if raw_profile else None
+    )
     notes: list[str] = []
     if sys.platform.startswith("freebsd") and shutil.which("bhyve"):
-        notes.append("Native bhyve detected; Phase 1 defaults to unprivileged QEMU user-mode.")
+        notes.append("Native bhyve detected; VM track defaults to unprivileged QEMU user-mode.")
     if sys.platform.startswith("openbsd") and shutil.which("vmctl"):
-        notes.append("Native vmm/vmctl detected; Phase 1 defaults to unprivileged QEMU user-mode.")
+        notes.append("Native vmm/vmctl detected; VM track defaults to unprivileged QEMU user-mode.")
     return {
         "python": platform.python_version(),
         "platform": sys.platform,
+        "host_os": host_os,
         "arch": platform.machine(),
         "qemu_system_x86_64": bool(qemu_bin),
         "qemu_img": bool(qemu_img),
@@ -111,6 +158,8 @@ def doctor() -> dict[str, Any]:
         "accel": accel,
         "cpu_model": cpu_model,
         "ovmf_path": str(ovmf) if ovmf else None,
+        "runtimes": runtimes,
+        "container_profile": container_profile,
         "ready": bool(qemu_bin and qemu_img),
         "notes": notes,
     }
@@ -134,17 +183,56 @@ def allocate_loopback_ports(guest_ports: list[int]) -> dict[int, int]:
     return allocated
 
 
-def deterministic_mac(track_id: str, os_id: str) -> str:
+def deterministic_mac(track_id: str, os_id: str, nic_index: int = 0) -> str:
     """Derive a deterministic locally administered unicast MAC address."""
-    digest = hashlib.sha256(f"{track_id}:{os_id}".encode("utf-8")).digest()
+    seed = f"{track_id}:{os_id}:{nic_index}".encode("utf-8")
+    digest = hashlib.sha256(seed).digest()
     return "52:54:00:{:02x}:{:02x}:{:02x}".format(digest[0], digest[1], digest[2])
 
 
-def build_qemu_cmd(spec: VmLaunchSpec, bind_host: str = "127.0.0.1") -> list[str]:
+def _append_arena_netdev(cmd: list[str], spec: VmLaunchSpec, track: str, os_id: str) -> None:
+    role = spec.arena_role.strip().lower()
+    if not role and spec.arena_socket is None and spec.arena_port is None:
+        return
+    is_server = role in ("target", "server", "listen")
+    mode = spec.arena_mode.strip().lower()
+    if mode == "unix" and spec.arena_socket is not None:
+        sock_path = _validate_unix_sock_path(spec.arena_socket)
+        server_flag = "on" if is_server else "off"
+        cmd.extend(
+            [
+                "-netdev",
+                f"stream,id=net1,server={server_flag},addr.type=unix,addr.path={sock_path}",
+                "-device",
+                f"virtio-net-pci,netdev=net1,mac={deterministic_mac(track, os_id, 1)}",
+            ]
+        )
+        return
+    if mode in ("tcp", "socket") and spec.arena_port is not None:
+        port = validate_port(spec.arena_port, "arena_port")
+        endpoint = f"listen=127.0.0.1:{port}" if is_server else f"connect=127.0.0.1:{port}"
+        cmd.extend(
+            [
+                "-netdev",
+                f"socket,id=net1,{endpoint}",
+                "-device",
+                f"virtio-net-pci,netdev=net1,mac={deterministic_mac(track, os_id, 1)}",
+            ]
+        )
+        return
+    if mode == "mcast":
+        raise PolyCTFSecurityError("Multicast QEMU networking is forbidden for cross-platform safety")
+
+
+def build_qemu_cmd(
+    spec: VmLaunchSpec,
+    bind_host: str = "127.0.0.1",
+    dry_run: bool = False,
+) -> list[str]:
     """Build a strict, unprivileged, loopback-only QEMU command line."""
     host = ensure_loopback_host(bind_host)
     track = validate_identifier(spec.track_id, "track_id")
-    os_id = validate_identifier(spec.os_id, "os_id")
+    os_id = normalize_os_id(spec.os_id)
     ram = max(256, min(int(spec.ram_mb), 16384))
     cpus = max(1, min(int(spec.cpus), 16))
     cpu_model = "host" if spec.accel in ("kvm", "hvf", "nvmm") else "max"
@@ -156,9 +244,11 @@ def build_qemu_cmd(spec: VmLaunchSpec, bind_host: str = "127.0.0.1") -> list[str
         h_port = validate_port(host_port, "host_port")
         netdev_parts.append(f"hostfwd=tcp:{host}:{h_port}-:{g_port}")
 
-    serial_sock = spec.runtime_dir / f"{vm_name}.serial.sock"
-    monitor_sock = spec.runtime_dir / f"{vm_name}.monitor.sock"
-    pid_file = spec.runtime_dir / f"{vm_name}.pid"
+    serial_sock = _validate_unix_sock_path(spec.runtime_dir / f"{vm_name}.serial.sock")
+    monitor_sock = _validate_unix_sock_path(spec.runtime_dir / f"{vm_name}.monitor.sock")
+    pid_file = str(spec.runtime_dir / f"{vm_name}.pid")
+    overlay_arg = _escape_qemu_opt(str(spec.overlay_path))
+    seed_arg = _escape_qemu_opt(str(spec.seed_path))
 
     cmd = [
         spec.qemu_binary,
@@ -182,29 +272,54 @@ def build_qemu_cmd(spec: VmLaunchSpec, bind_host: str = "127.0.0.1") -> list[str
         "-monitor",
         f"unix:{monitor_sock},server,nowait",
         "-pidfile",
-        str(pid_file),
+        pid_file,
         "-drive",
-        f"file={spec.overlay_path},if=virtio,format=qcow2,cache=writeback,discard=unmap",
+        f"file={overlay_arg},if=virtio,format=qcow2,cache=writeback,discard=unmap",
         "-drive",
-        f"file={spec.seed_path},if=virtio,media=disk,format=raw,readonly=on",
+        f"file={seed_arg},if=virtio,media=disk,format=raw,readonly=on",
         "-netdev",
         ",".join(netdev_parts),
         "-device",
-        f"virtio-net-pci,netdev=net0,mac={deterministic_mac(track, os_id)}",
+        f"virtio-net-pci,netdev=net0,mac={deterministic_mac(track, os_id, 0)}",
     ]
+    _append_arena_netdev(cmd, spec, track, os_id)
     if spec.uefi_required:
         ovmf = locate_ovmf()
-        if ovmf:
-            cmd.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={ovmf}"])
+        if not ovmf:
+            if not dry_run:
+                raise FileNotFoundError(
+                    f"UEFI firmware (OVMF_CODE.fd) is required for {os_id} but not found"
+                )
+        else:
+            cmd.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={_escape_qemu_opt(str(ovmf))}"])
+            ovmf_vars = locate_ovmf_vars()
+            if ovmf_vars:
+                vars_copy = spec.runtime_dir / f"{vm_name}.ovmf_vars.fd"
+                if not dry_run and not vars_copy.exists():
+                    spec.runtime_dir.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(ovmf_vars, vars_copy)
+                cmd.extend(["-drive", f"if=pflash,format=raw,file={_escape_qemu_opt(str(vars_copy))}"])
     return cmd
 
 
-def stop_vm_pid(pid: int | None) -> bool:
-    """Terminate a running VM process cleanly via SIGTERM."""
+def stop_vm_pid(pid: int | None, timeout: float = 3.0) -> bool:
+    """Terminate a running VM process via SIGTERM with SIGKILL fallback after timeout."""
     if pid is None or pid <= 0:
         return False
     try:
         os.kill(pid, signal.SIGTERM)
-        return True
     except OSError:
         return False
+    deadline = time.monotonic() + max(0.0, timeout)
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return True
+        time.sleep(0.05)
+    sigkill = getattr(signal, "SIGKILL", signal.SIGTERM)
+    try:
+        os.kill(pid, sigkill)
+    except OSError:
+        return True
+    return True

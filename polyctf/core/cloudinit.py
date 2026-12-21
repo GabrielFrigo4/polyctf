@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import ipaddress
 import shlex
 import shutil
 import struct
@@ -10,7 +11,20 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from polyctf.core.security import PolyCTFSecurityError
+
 SECTOR_SIZE = 2048
+
+
+def _validate_arena_ip(arena_ip: str) -> str:
+    """Validate that an arena IP is a private RFC 1918 IPv4 address or CIDR."""
+    try:
+        iface = ipaddress.IPv4Interface(arena_ip if "/" in arena_ip else f"{arena_ip}/24")
+    except ValueError as exc:
+        raise PolyCTFSecurityError(f"Invalid arena IP {arena_ip!r}") from exc
+    if not iface.ip.is_private or iface.ip.is_loopback or iface.ip.is_link_local:
+        raise PolyCTFSecurityError(f"Arena IP must be private RFC 1918: {arena_ip!r}")
+    return f"{iface.ip}/{iface.network.prefixlen}"
 
 
 def render_seed_files(
@@ -19,6 +33,7 @@ def render_seed_files(
     flag_dir: str,
     flag_files: dict[str, str],
     provision_script: str = "",
+    arena_ip: str | None = None,
 ) -> dict[str, bytes]:
     """Render NoCloud meta-data, user-data, and network-config payloads."""
     meta = f"instance-id: {instance_id}\nlocal-hostname: {hostname}\n"
@@ -46,7 +61,28 @@ def render_seed_files(
             ]
         )
     user_data = "\n".join(lines) + "\n"
-    net_cfg = "version: 2\nethernets:\n  default:\n    match:\n      name: 'e*'\n    dhcp4: true\n"
+    if arena_ip:
+        cidr = _validate_arena_ip(arena_ip)
+        net_cfg = (
+            "version: 2\n"
+            "ethernets:\n"
+            "  default:\n"
+            "    match:\n"
+            "      name: 'e*'\n"
+            "    dhcp4: true\n"
+            "  arena_eth1:\n"
+            "    match:\n"
+            "      name: 'eth1'\n"
+            "    dhcp4: false\n"
+            f"    addresses: ['{cidr}']\n"
+            "  arena_ens4:\n"
+            "    match:\n"
+            "      name: 'ens4'\n"
+            "    dhcp4: false\n"
+            f"    addresses: ['{cidr}']\n"
+        )
+    else:
+        net_cfg = "version: 2\nethernets:\n  default:\n    match:\n      name: 'e*'\n    dhcp4: true\n"
     return {
         "meta-data": meta.encode("utf-8"),
         "user-data": user_data.encode("utf-8"),
@@ -54,13 +90,35 @@ def render_seed_files(
     }
 
 
-def render_serial_bootstrap(flag_dir: str, flag_files: dict[str, str]) -> str:
-    """Render a POSIX sh bootstrap snippet for non-cloud-init guests such as OpenBSD."""
+def render_serial_bootstrap(
+    flag_dir: str,
+    flag_files: dict[str, str],
+    os_id: str = "openbsd",
+    arena_ip: str | None = None,
+) -> str:
+    """Render a POSIX sh bootstrap snippet for serial-bootstrapped guests (OpenBSD/NetBSD)."""
+    target_os = os_id.strip().lower()
+    if target_os not in ("openbsd", "netbsd"):
+        raise PolyCTFSecurityError(f"Unsupported serial bootstrap OS: {os_id!r}")
     cmds = [f"mkdir -p {shlex.quote(flag_dir)}"]
     for fname, flag_val in sorted(flag_files.items()):
         target = f"{flag_dir.rstrip('/')}/{fname}"
         cmds.append(f"printf '%s\\n' {shlex.quote(flag_val)} > {shlex.quote(target)}")
         cmds.append(f"chmod 0640 {shlex.quote(target)}")
+    if arena_ip:
+        cidr = _validate_arena_ip(arena_ip)
+        ip_only, prefix = cidr.split("/", 1)
+        iface = "vio1" if target_os == "openbsd" else "vioif1"
+        if target_os == "openbsd":
+            cmds.append(
+                f"printf 'inet %s/%s NONE\\n' {shlex.quote(ip_only)} {shlex.quote(prefix)} > /etc/hostname.{iface}"
+            )
+            cmds.append(f"ifconfig {iface} inet {shlex.quote(cidr)} up")
+        else:
+            cmds.append(
+                f"printf 'inet %s/%s up\\n' {shlex.quote(ip_only)} {shlex.quote(prefix)} > /etc/ifconfig.{iface}"
+            )
+            cmds.append(f"ifconfig {iface} inet {shlex.quote(cidr)} up")
     return " && ".join(cmds)
 
 
