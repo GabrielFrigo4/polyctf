@@ -16,7 +16,7 @@
 			details.textContent = "Nenhuma AttackBox ativa.";
 			return;
 		}
-		pill.textContent = `${lastAttackBox.status} (${lastAttackBox.runtime || "qemu"})`;
+		pill.textContent = `${lastAttackBox.status} · ${lastAttackBox.runtime || "qemu"}`;
 		pill.className = lastAttackBox.status === "running" ? "pill pill-ok" : "pill pill-warn";
 		const lines = [
 			`SO: ${lastAttackBox.os_id} | Runtime: ${lastAttackBox.runtime || "qemu"}`,

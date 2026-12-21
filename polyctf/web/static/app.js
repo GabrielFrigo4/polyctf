@@ -74,8 +74,8 @@
 		const pill = document.getElementById("doctor-pill");
 		const host = info.host_os || state.detectedHostOs;
 		pill.textContent = info.ready
-			? `Doctor: OK (${info.accel} | ${host})`
-			: `Doctor: Dry-Run (${host})`;
+			? `OK · ${info.accel} · ${host}`
+			: `Dry-Run · ${host}`;
 		pill.className = info.ready ? "pill pill-ok" : "pill pill-warn";
 	}
 
@@ -84,7 +84,7 @@
 		const list = sectionTracks();
 		select.replaceChildren();
 		if (list.length === 0) {
-			select.appendChild(el("option", { value: "" }, "Nenhuma trilha nesta secao"));
+			select.appendChild(el("option", { value: "" }, "Nenhuma trilha nesta seção"));
 			state.selectedTrackId = null;
 			return;
 		}
@@ -120,7 +120,7 @@
 		const table = el("table", { class: "matrix" });
 		const thead = el("thead");
 		const hrow = el("tr");
-		hrow.appendChild(el("th", null, "Nivel"));
+		hrow.appendChild(el("th", null, "Nível"));
 		oses.forEach((osId) => hrow.appendChild(el("th", null, osId)));
 		thead.appendChild(hrow);
 		table.appendChild(thead);
@@ -161,10 +161,10 @@
 		if (!inst) {
 			pill.textContent = "Parada";
 			pill.className = "pill";
-			details.textContent = "Nenhuma instancia ativa para esta combinacao.";
+			details.textContent = "Nenhuma instância ativa para esta combinação.";
 			return;
 		}
-		pill.textContent = `${inst.status} (${inst.runtime || activeRuntime()})`;
+		pill.textContent = `${inst.status} · ${inst.runtime || activeRuntime()}`;
 		pill.className = inst.status === "running" ? "pill pill-ok" : "pill pill-warn";
 		Object.entries(inst.ports || {}).forEach(([gPort, hPort]) => {
 			if (gPort === "22") return;
@@ -194,7 +194,7 @@
 		const sectionBanner = document.getElementById("section-banner");
 		const prof = containerProfile(state.hostOs);
 		if (state.section === "containers" && !prof) {
-			sectionBanner.textContent = "Este host nao suporta containers de sistema nativos (incus/jail/zone). Utilize a aba VMs (7 SOs).";
+			sectionBanner.textContent = "Este host não suporta containers nativos. Utilize a aba VMs.";
 			sectionBanner.hidden = false;
 		} else {
 			sectionBanner.hidden = true;
@@ -203,7 +203,7 @@
 		populateTrackSelect();
 		const track = currentTrack();
 		document.getElementById("score-value").textContent = `${state.runtime.score} pts`;
-		document.getElementById("solve-summary").textContent = `${state.runtime.solves.length} niveis resolvidos`;
+		document.getElementById("solve-summary").textContent = `${state.runtime.solves.length} níveis resolvidos`;
 
 		const stepper = document.getElementById("level-stepper");
 		const switcher = document.getElementById("os-switcher");
@@ -213,7 +213,7 @@
 		badges.replaceChildren();
 
 		if (!track) {
-			document.getElementById("track-summary").textContent = "Sem trilhas cadastradas nesta secao.";
+			document.getElementById("track-summary").textContent = "Sem trilhas cadastradas nesta seção.";
 			document.getElementById("stage-title").textContent = "Nenhuma trilha selecionada";
 			document.getElementById("stage-meta").textContent = "";
 			document.getElementById("level-briefing").textContent = "";
@@ -231,7 +231,7 @@
 
 		osOptions.forEach((osId) => {
 			const meta = state.osCatalog[osId] || { display_name: osId, hardcore: osId === "openbsd" };
-			const label = meta.hardcore ? `${osId} (Hardcore)` : osId;
+			const label = osId;
 			const cls = `btn${osId === state.selectedOs ? " btn-active" : ""}${meta.hardcore ? " pill-hardcore" : ""}`;
 			const btn = el("button", { type: "button", class: cls }, label);
 			btn.addEventListener("click", () => {
@@ -261,15 +261,15 @@
 
 		const lvl = track.levels.find((l) => l.number === state.selectedLevel) || track.levels[0];
 		state.selectedLevel = lvl.number;
-		document.getElementById("stage-title").textContent = `${track.codename} - Nivel ${lvl.number}: ${lvl.title}`;
+		document.getElementById("stage-title").textContent = `${track.codename} · Nível ${lvl.number}: ${lvl.title}`;
 		document.getElementById("stage-meta").textContent = `Categoria: ${lvl.category} | Porta guest: ${lvl.port} | Pontos: ${lvl.points} | Runtime: ${activeRuntime()}`;
-		badges.appendChild(el("span", { class: "pill" }, lvl.ephemeral_containers ? "containers efemeros" : "bare-metal"));
+		badges.appendChild(el("span", { class: "pill" }, lvl.ephemeral_containers ? "containers efêmeros" : "bare-metal"));
 		if (track.style) badges.appendChild(el("span", { class: "pill" }, track.style));
 		if (lvl.tier) badges.appendChild(el("span", { class: "pill" }, lvl.tier));
 
 		document.getElementById("level-briefing").textContent = lvl.briefing;
 		document.getElementById("os-diff-box").textContent =
-			(lvl.os_notes && lvl.os_notes[state.selectedOs]) || "Sem notas especificas para este SO.";
+			(lvl.os_notes && lvl.os_notes[state.selectedOs]) || "Sem notas específicas para este SO.";
 
 		const hintsBox = document.getElementById("hints-box");
 		hintsBox.replaceChildren();
@@ -369,7 +369,7 @@
 			if (!trk) return;
 			showError("");
 			const res = await apiPost("/api/vm/down", { track_id: trk.id, os_id: state.selectedOs, runtime: activeRuntime() });
-			if (!res.ok) showError(res.data.error || "Erro ao parar instancia");
+			if (!res.ok) showError(res.data.error || "Erro ao parar instância");
 			state.lastVmResponse = null;
 			await refreshState();
 		});
@@ -419,7 +419,7 @@
 				const table = el("table", { class: "matrix" });
 				const thead = el("thead");
 				const hr = el("tr");
-				hr.appendChild(el("th", null, "Nivel"));
+				hr.appendChild(el("th", null, "Nível"));
 				(data.os_ids || []).forEach((id) => hr.appendChild(el("th", null, id)));
 				thead.appendChild(hr);
 				table.appendChild(thead);
@@ -453,7 +453,7 @@
 				const data = await apiGet(`/api/writeup/${trk.id}/${state.selectedOs}/${state.selectedLevel}`);
 				box.textContent = data.unlocked
 					? data.content || "Sem arquivo writeup.md nesta trilha."
-					: "Resolva a flag deste nivel para desbloquear o writeup.";
+					: "Resolva a flag deste nível para desbloquear o writeup.";
 				box.hidden = false;
 			} catch (err) {
 				showError(err.message);
@@ -473,17 +473,17 @@
 				flag: input.value,
 			});
 			if (!res.ok) {
-				fb.textContent = `Erro: ${res.data.error || "requisicao invalida"}`;
+				fb.textContent = `Erro: ${res.data.error || "requisição inválida"}`;
 				return;
 			}
 			if (res.data.valid) {
 				fb.textContent = res.data.already_solved
-					? "Flag valida (nivel ja resolvido anteriormente)."
-					: `Flag aceita! +${res.data.points} pts (Total: ${res.data.total_score} pts).`;
+					? "Flag válida (nível já resolvido)."
+					: `Flag aceita! +${res.data.points} pts · Total: ${res.data.total_score} pts`;
 				input.value = "";
 				await refreshState();
 			} else {
-				fb.textContent = "Flag incorreta para esta trilha/SO/nivel.";
+				fb.textContent = "Flag incorreta para esta trilha, SO e nível.";
 			}
 		});
 	}

@@ -13,9 +13,9 @@
 				<strong>PolyCTF</strong>
 				<span class="badge">127.0.0.1</span>
 			</div>
-			<nav class="section-tabs" role="tablist" aria-label="Secoes do PolyCTF">
+			<nav class="section-tabs" role="tablist" aria-label="Seções do PolyCTF">
 				<button type="button" class="btn tab-btn" data-section="containers">Containers</button>
-				<button type="button" class="btn tab-btn btn-active" data-section="vms">VMs (7 SOs)</button>
+				<button type="button" class="btn tab-btn btn-active" data-section="vms">VMs</button>
 				<button type="button" class="btn tab-btn" data-section="specialized">Por SO</button>
 				<button type="button" class="btn tab-btn" data-section="binexp">BinExp Matrix</button>
 			</nav>
@@ -37,8 +37,8 @@
 				<div class="vm-controls">
 					<select id="ab-os-select" class="select select-compact"></select>
 					<select id="ab-mode-select" class="select select-compact">
-						<option value="vm">Modo VM (QEMU)</option>
-						<option value="container">Modo Container (Host)</option>
+						<option value="vm">VM</option>
+						<option value="container">Container</option>
 					</select>
 					<label class="toggle">
 						<input id="ab-dry-run" type="checkbox" checked />
@@ -56,13 +56,13 @@
 		<div class="layout">
 			<aside class="rail">
 				<section class="card">
-					<div class="stat-label">Pontuacao Local</div>
+					<div class="stat-label">Pontuação Local</div>
 					<div id="score-value" class="stat-value">0 pts</div>
-					<div id="solve-summary" class="muted">0 niveis resolvidos</div>
+					<div id="solve-summary" class="muted">0 níveis resolvidos</div>
 				</section>
 
 				<section id="host-filter-card" class="card" hidden>
-					<label class="label" for="host-select">Host (Containers)</label>
+					<label class="label" for="host-select">Host</label>
 					<select id="host-select" class="select">
 						<option value="linux">Linux (incus)</option>
 						<option value="freebsd">FreeBSD (jail)</option>
@@ -73,13 +73,13 @@
 				</section>
 
 				<section class="card">
-					<label class="label" for="track-select">Trilha da Secao</label>
+					<label class="label" for="track-select">Trilha da Seção</label>
 					<select id="track-select" class="select"></select>
 					<p id="track-summary" class="muted"></p>
 				</section>
 
 				<section class="card">
-					<div class="label">Niveis da Trilha</div>
+					<div class="label">Níveis da Trilha</div>
 					<div id="level-stepper" class="stepper"></div>
 				</section>
 			</aside>
@@ -100,8 +100,8 @@
 
 				<section id="matrix-card" class="card" hidden>
 					<div class="row-between wrap">
-						<h2>Matriz BinExp (Niveis x 7 SOs)</h2>
-						<span class="muted">Clique em uma celula para selecionar nivel e SO</span>
+						<h2>Matriz BinExp</h2>
+						<span class="muted">Clique em uma célula para selecionar nível e SO</span>
 					</div>
 					<div id="binexp-matrix" class="table-wrap"></div>
 				</section>
@@ -126,10 +126,10 @@
 
 				<section class="card">
 					<div class="row-between wrap">
-						<h2>Briefing do Nivel</h2>
+						<h2>Briefing do Nível</h2>
 						<div class="vm-controls">
 							<button id="btn-compare" type="button" class="btn">Comparar SOs</button>
-							<button id="btn-writeup" type="button" class="btn">Writeup (pos-flag)</button>
+							<button id="btn-writeup" type="button" class="btn">Writeup</button>
 						</div>
 					</div>
 					<p id="level-briefing"></p>
@@ -141,7 +141,7 @@
 				</section>
 
 				<section class="card">
-					<h2>Submeter Flag Dinamica</h2>
+					<h2>Submeter Flag Dinâmica</h2>
 					<form id="flag-form" class="flag-form">
 						<input
 							id="flag-input"
