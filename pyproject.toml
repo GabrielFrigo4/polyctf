@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "polyctf"
+version = "0.1.0"
+description = "Offline multi-OS local CTF orchestrator in pure Python 3 stdlib"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "Gabriel Frigo" }]
+keywords = ["ctf", "security", "qemu", "freebsd", "openbsd", "debian", "cybersecurity"]
+dependencies = []
+
+[project.scripts]
+polyctf = "polyctf.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["polyctf*"]
+
+[tool.setuptools.package-data]
+"polyctf.web" = ["static/*"]

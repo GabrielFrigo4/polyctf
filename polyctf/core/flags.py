@@ -1,0 +1,77 @@
+"""Dynamic HMAC-SHA256 flag derivation and constant-time verification."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import secrets
+from pathlib import Path
+
+from polyctf.core.security import validate_identifier, validate_level
+
+FLAG_PREFIX = "POLYCTF{"
+FLAG_SUFFIX = "}"
+SECRET_FILENAME = "secret.key"
+SECRET_BYTES = 32
+
+
+def load_or_create_secret(data_dir: Path) -> bytes:
+    """Load the per-installation 32-byte secret key or create it with mode 0600."""
+    data_dir.mkdir(parents=True, exist_ok=True)
+    secret_path = data_dir / SECRET_FILENAME
+    if secret_path.exists():
+        raw = secret_path.read_bytes()
+        if len(raw) >= SECRET_BYTES:
+            return raw[:SECRET_BYTES]
+    secret = secrets.token_bytes(SECRET_BYTES)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    fd = os.open(secret_path, flags, 0o600)
+    try:
+        os.write(fd, secret)
+    finally:
+        os.close(fd)
+    try:
+        os.chmod(secret_path, 0o600)
+    except OSError:
+        pass
+    return secret
+
+
+def derive_flag(track_id: str, os_id: str, level: int, secret: bytes) -> str:
+    """Derive a deterministic per-installation flag using HMAC-SHA256."""
+    clean_track = validate_identifier(track_id, "track_id")
+    clean_os = validate_identifier(os_id, "os_id")
+    clean_level = validate_level(level)
+    if not isinstance(secret, (bytes, bytearray)) or len(secret) < 16:
+        raise ValueError("Secret key must be at least 16 bytes")
+    message = f"{clean_track}:{clean_os}:{clean_level}".encode("utf-8")
+    digest = hmac.new(bytes(secret), message, hashlib.sha256).hexdigest()[:32]
+    return f"{FLAG_PREFIX}{digest}{FLAG_SUFFIX}"
+
+
+def verify_flag(
+    submitted: str,
+    track_id: str,
+    os_id: str,
+    level: int,
+    secret: bytes,
+) -> bool:
+    """Verify a submitted flag against the derived value in constant time."""
+    if not isinstance(submitted, str):
+        return False
+    expected = derive_flag(track_id, os_id, level, secret)
+    return hmac.compare_digest(expected.encode("utf-8"), submitted.strip().encode("utf-8"))
+
+
+def generate_track_flags(
+    track_id: str,
+    os_id: str,
+    levels: list[int],
+    secret: bytes,
+) -> dict[int, str]:
+    """Generate a mapping of level number to dynamic flag for a track and OS."""
+    return {
+        validate_level(lvl): derive_flag(track_id, os_id, lvl, secret)
+        for lvl in levels
+    }

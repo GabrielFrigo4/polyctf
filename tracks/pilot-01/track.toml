@@ -1,0 +1,64 @@
+[track]
+id = "pilot-01"
+codename = "Operation Meridian"
+version = "1.0"
+summary = "Trilha piloto multi-SO comparando servicos, controle de acesso e mitigacoes de memoria entre Debian 64, FreeBSD e OpenBSD."
+supported_oses = ["debian64", "freebsd", "openbsd"]
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Portal Meridian (Web & Controle de Acesso)"
+category = "web"
+port = 8081
+points = 100
+flag_file = "flag1.txt"
+briefing = "Audite o portal interno de chamados em 127.0.0.1:8081, identifique falhas de autorizacao na rota de chamados e recupere a flag1."
+hints = [
+    "Inspecione os endpoints /tickets e /admin/export com parametros de consulta.",
+    "Verifique se o cabecalho X-Meridian-Role e validado corretamente pelo servidor."
+]
+
+[levels.os_notes]
+debian64 = "Executado sob systemd com Python 3 em /opt/meridian/app.py e banco SQLite local."
+freebsd = "Executado via servico rc.d em /usr/local/etc/rc.d/meridian_web com base UFS."
+openbsd = "Executado sob rc.d com restricoes de firewall pf em /etc/pf.conf."
+
+[[levels]]
+number = 2
+title = "Auditoria de Servicos Multi-SO"
+category = "host"
+port = 22
+points = 150
+flag_file = "flag2.txt"
+briefing = "Enumere o servico meridian_relay, identifique como cada sistema operacional gerencia daemons e permissoes de grupo e leia flag2."
+hints = [
+    "Compare systemd + sudoers (Debian) com rc.d + doas.conf (FreeBSD e OpenBSD).",
+    "Verifique permissoes 0640 no diretorio /var/lib/polyctf."
+]
+
+[levels.os_notes]
+debian64 = "Unidade systemd em /etc/systemd/system/meridian-relay.service e politica em /etc/sudoers.d/meridian."
+freebsd = "Script rc.d em /usr/local/etc/rc.d/meridian_relay e politica em /usr/local/etc/doas.conf."
+openbsd = "Script rc.d em /etc/rc.d/meridian_relay, politica em /etc/doas.conf e regras pf em /etc/pf.conf."
+
+[[levels]]
+number = 3
+title = "Analise de Binario C11 & Mitigacoes"
+category = "binary"
+port = 8083
+points = 250
+flag_file = "flag3.txt"
+briefing = "Analise o binario C11 meridian_svc, compare as protecoes de memoria entre glibc, jemalloc e OpenBSD Hardcore Mode e valide o token para obter flag3."
+hints = [
+    "Inspecione a verificacao de checksum do token em meridian_svc.c.",
+    "Compare ASLR, RELRO e W^X/KARL/RETGUARD ao executar nos tres sistemas."
+]
+
+[levels.os_notes]
+debian64 = "Compilado contra glibc com PIE/ASLR padrao do Linux."
+freebsd = "Alocador jemalloc nativo e politica de memoria padrao do FreeBSD."
+openbsd = "Modo Hardcore: W^X estrito, KARL, RETGUARD, mimmutable(2), pinsyscalls(2), pledge(2) e unveil(2)."

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>PolyCTF Studio</title>
+		<link rel="stylesheet" href="/app.css" />
+	</head>
+	<body>
+		<header class="topbar">
+			<div class="brand">
+				<span class="brand-dot" aria-hidden="true"></span>
+				<strong>PolyCTF</strong>
+				<span class="badge">127.0.0.1</span>
+			</div>
+			<div class="topbar-actions">
+				<span id="doctor-pill" class="pill">Doctor: ...</span>
+				<button id="theme-toggle" type="button" class="btn btn-ghost">Tema</button>
+			</div>
+		</header>
+
+		<div class="layout">
+			<aside class="rail">
+				<section class="card">
+					<div class="stat-label">Pontuacao Local</div>
+					<div id="score-value" class="stat-value">0 pts</div>
+					<div id="solve-summary" class="muted">0 niveis resolvidos</div>
+				</section>
+
+				<section class="card">
+					<label class="label" for="track-select">Trilha</label>
+					<select id="track-select" class="select"></select>
+					<p id="track-summary" class="muted"></p>
+				</section>
+
+				<section class="card">
+					<div class="label">Niveis da Trilha</div>
+					<div id="level-stepper" class="stepper"></div>
+				</section>
+			</aside>
+
+			<main class="stage">
+				<section class="card">
+					<div class="row-between">
+						<div>
+							<h1 id="stage-title">Carregando trilha...</h1>
+							<div id="stage-meta" class="muted"></div>
+						</div>
+						<div id="os-switcher" class="os-switcher" role="tablist"></div>
+					</div>
+				</section>
+
+				<section class="card">
+					<div class="row-between wrap">
+						<div class="vm-controls">
+							<button id="btn-up" type="button" class="btn btn-primary">
+								Subir VM
+							</button>
+							<button id="btn-down" type="button" class="btn">Parar</button>
+							<button id="btn-reset" type="button" class="btn btn-warn">
+								Reset CoW
+							</button>
+							<label class="toggle">
+								<input id="dry-run-toggle" type="checkbox" checked />
+								<span>Dry-Run (sem QEMU)</span>
+							</label>
+						</div>
+						<span id="vm-status-pill" class="pill">Parada</span>
+					</div>
+					<div id="vm-details" class="vm-details muted"></div>
+				</section>
+
+				<section class="card">
+					<h2>Briefing do Nivel</h2>
+					<p id="level-briefing"></p>
+					<h3>O que muda neste SO?</h3>
+					<div id="os-diff-box" class="diff-box"></div>
+					<div id="hints-box" class="hints-box"></div>
+				</section>
+
+				<section class="card">
+					<h2>Submeter Flag Dinamica</h2>
+					<form id="flag-form" class="flag-form">
+						<input
+							id="flag-input"
+							class="input"
+							type="text"
+							placeholder="POLYCTF{...}"
+							autocomplete="off"
+							required
+						/>
+						<button type="submit" class="btn btn-primary">Validar Flag</button>
+					</form>
+					<div id="flag-feedback" class="feedback" role="status"></div>
+				</section>
+			</main>
+		</div>
+
+		<script src="/app.js" defer></script>
+	</body>
+</html>
