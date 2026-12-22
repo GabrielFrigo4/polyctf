@@ -21,7 +21,8 @@ from polyctf.core.security import (
     validate_port,
 )
 
-PILOT_OS_IDS = frozenset({"debian", "debian64", "freebsd", "openbsd"})
+PILOT_OS_IDS = frozenset({"debian", "freebsd", "openbsd"})
+VALID_MODES = frozenset({"track", "oneshot"})
 VALID_RUNTIMES = frozenset({"qemu", "incus", "jail", "zone"})
 VALID_HOST_OS = frozenset({"any", "linux", "freebsd", "illumos"})
 
@@ -93,6 +94,14 @@ class TrackSpec:
     style: str = "classic"
     unlock_writeup_on_solve: bool = True
     writeup_path: Path | None = None
+    mode: str = "track"
+    flag_prefix: str = "POLYCTF"
+    dossier_path: Path | None = None
+    leaks_dir: Path | None = None
+    leak_files: tuple[str, ...] = field(default_factory=tuple)
+    almanac_path: Path | None = None
+    almanac_volumes: tuple[str, ...] = field(default_factory=tuple)
+    verifier_path: Path | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize track metadata to a JSON-compatible dictionary."""
@@ -110,7 +119,14 @@ class TrackSpec:
             "primary_os": self.primary_os,
             "style": self.style,
             "unlock_writeup_on_solve": self.unlock_writeup_on_solve,
+            "mode": self.mode,
+            "flag_prefix": self.flag_prefix,
             "has_writeup": bool(self.writeup_path and self.writeup_path.is_file()),
+            "has_dossier": bool(self.dossier_path and self.dossier_path.is_file()),
+            "leak_files": list(self.leak_files),
+            "has_almanac": bool((self.almanac_path and self.almanac_path.is_file()) or self.almanac_volumes),
+            "almanac_volumes": list(self.almanac_volumes),
+            "has_verifier": bool(self.verifier_path and self.verifier_path.is_file()),
             "levels": [lvl.to_dict() for lvl in self.levels],
         }
 
@@ -161,9 +177,13 @@ def load_track(track_dir: Path) -> TrackSpec:
     style = str(meta.get("style", "classic")).strip() or "classic"
     unlock_writeup = bool(meta.get("unlock_writeup_on_solve", True))
 
+    mode = str(meta.get("mode", "track")).strip().lower()
+    if mode not in VALID_MODES:
+        raise PolyCTFSecurityError(f"Invalid track.mode: {mode!r}; use 'track' or 'oneshot'")
     flags_cfg = raw.get("flags", {})
     dynamic_dir = str(flags_cfg.get("dynamic_dir", "/var/lib/polyctf")).strip()
     env_override = str(flags_cfg.get("env_override", "POLYCTF_FLAG_DIR")).strip()
+    flag_prefix = str(flags_cfg.get("prefix", "POLYCTF")).strip().upper() or "POLYCTF"
 
     raw_levels = raw.get("levels", [])
     if not isinstance(raw_levels, list) or not raw_levels:
@@ -216,6 +236,27 @@ def load_track(track_dir: Path) -> TrackSpec:
     resolved_root = track_dir.resolve()
     candidate_writeup = ensure_within(resolved_root, Path("writeup.md"))
     writeup_path = candidate_writeup if candidate_writeup.is_file() else None
+    candidate_dossier = ensure_within(resolved_root, Path("dossier.md"))
+    dossier_path = candidate_dossier if candidate_dossier.is_file() else None
+    candidate_leaks = ensure_within(resolved_root, Path("leaks"))
+    leaks_dir = candidate_leaks if candidate_leaks.is_dir() else None
+    leak_files: tuple[str, ...] = ()
+    if leaks_dir is not None:
+        leak_files = tuple(sorted(p.name for p in leaks_dir.iterdir() if p.is_file() and not p.is_symlink()))
+    candidate_almanac = ensure_within(resolved_root, Path("almanac.md"))
+    almanac_path = candidate_almanac if candidate_almanac.is_file() else None
+    candidate_almanac_dir = ensure_within(resolved_root, Path("almanac"))
+    almanac_volumes: tuple[str, ...] = ()
+    if candidate_almanac_dir.is_dir():
+        almanac_volumes = tuple(
+            sorted(p.name for p in candidate_almanac_dir.iterdir() if p.is_file() and not p.is_symlink() and p.suffix == ".md")
+        )
+    verifier_path: Path | None = None
+    for vname in ("verify.py", "solve.sh"):
+        cand_v = ensure_within(resolved_root, Path(vname))
+        if cand_v.is_file():
+            verifier_path = cand_v
+            break
     return TrackSpec(
         track_id=track_id,
         codename=codename,
@@ -233,6 +274,14 @@ def load_track(track_dir: Path) -> TrackSpec:
         style=style,
         unlock_writeup_on_solve=unlock_writeup,
         writeup_path=writeup_path,
+        mode=mode,
+        flag_prefix=flag_prefix,
+        dossier_path=dossier_path,
+        leaks_dir=leaks_dir,
+        leak_files=leak_files,
+        almanac_path=almanac_path,
+        almanac_volumes=almanac_volumes,
+        verifier_path=verifier_path,
     )
 
 
@@ -338,3 +387,39 @@ def import_track_pack(source: str, dest_root: Path) -> TrackSpec:
             shutil.rmtree(target)
         shutil.copytree(stage, target, symlinks=False)
         return load_track(target)
+
+
+def read_track_dossier(track: TrackSpec) -> str:
+    """Safely read a track dossier.md inside track.root_dir if present."""
+    target = ensure_within(track.root_dir, Path("dossier.md"))
+    if not target.is_file():
+        return ""
+    return target.read_text(encoding="utf-8")
+
+
+def read_track_almanac(track: TrackSpec, volume: str | None = None) -> tuple[str, str]:
+    """Safely read almanac.md or a named volume inside almanac/."""
+    if volume:
+        clean_vol = Path(volume).name
+        if clean_vol != volume or not clean_vol.endswith(".md"):
+            raise PolyCTFSecurityError(f"Invalid almanac volume: {volume!r}")
+        target = ensure_within(track.root_dir, Path("almanac") / clean_vol)
+        if not target.is_file():
+            raise FileNotFoundError(f"Almanac volume not found: {clean_vol}")
+        return (clean_vol, target.read_text(encoding="utf-8"))
+    if track.almanac_path and track.almanac_path.is_file():
+        return ("almanac.md", track.almanac_path.read_text(encoding="utf-8"))
+    if track.almanac_volumes:
+        first = track.almanac_volumes[0]
+        target = ensure_within(track.root_dir, Path("almanac") / first)
+        return (first, target.read_text(encoding="utf-8"))
+    return ("", "")
+
+
+def read_track_leak(track: TrackSpec, filename: str) -> bytes:
+    """Safely read a leaked artifact file from track.root_dir/leaks/."""
+    clean_name = Path(filename).name
+    if clean_name != filename or clean_name not in track.leak_files:
+        raise FileNotFoundError(f"Leak artifact not found: {filename}")
+    target = ensure_within(track.root_dir, Path("leaks") / clean_name)
+    return target.read_bytes()

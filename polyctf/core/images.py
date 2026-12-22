@@ -129,7 +129,7 @@ DEFAULT_IMAGE_CATALOG: dict[str, ImageSpec] = {
     ),
     "omnios": ImageSpec(
         os_id="omnios",
-        display_name="OmniOS / illumos (Cloud)",
+        display_name="OmniOS (illumos Cloud)",
         discovery_url="https://downloads.omnios.org/media/stable/",
         url="https://downloads.omnios.org/media/stable/",
         checksum_url="https://downloads.omnios.org/media/stable/",

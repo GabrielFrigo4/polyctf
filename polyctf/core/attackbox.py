@@ -123,3 +123,13 @@ def build_attackbox_plan(
         "target_ip": spec.target_ip,
         "userdata": render_attackbox_userdata(spec.os_id, spec.arena_ip),
     }
+
+
+def default_attackbox_plan(host_os: str) -> tuple[str, str]:
+    """Return the container-first (mode, os_id) AttackBox default for a host OS."""
+    clean_host = host_os.strip().lower()
+    if clean_host == "linux":
+        return ("container", "debian")
+    if clean_host == "freebsd":
+        return ("container", "devuan")
+    return ("vm", "debian")

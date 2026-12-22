@@ -147,10 +147,13 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                 section = query.get("section", [None])[0]
                 os_id = query.get("os_id", [None])[0]
                 host_os = query.get("host_os", [None])[0]
+                mode = query.get("mode", [None])[0]
                 catalog = {k: v.to_dict() for k, v in load_image_catalog().items()}
                 tracks = [
                     t.to_dict()
-                    for t in self.server.engine.list_tracks(section=section, os_id=os_id, host_os=host_os)
+                    for t in self.server.engine.list_tracks(
+                        section=section, os_id=os_id, host_os=host_os, mode=mode
+                    )
                 ]
                 self._send_json(HTTPStatus.OK, {"tracks": tracks, "os_catalog": catalog})
                 return
@@ -163,6 +166,30 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                 os_param = query.get("os", [None])[0]
                 os_ids = [o.strip() for o in os_param.split(",") if o.strip()] if os_param else None
                 self._send_json(HTTPStatus.OK, self.server.engine.compare_track(track_id, os_ids=os_ids))
+                return
+            if path.startswith("/api/dossier/"):
+                track_id = path[len("/api/dossier/") :].strip("/")
+                self._send_json(HTTPStatus.OK, self.server.engine.get_dossier(track_id))
+                return
+            if path.startswith("/api/almanac/"):
+                track_id = path[len("/api/almanac/") :].strip("/")
+                volume = query.get("volume", [None])[0]
+                self._send_json(HTTPStatus.OK, self.server.engine.get_almanac(track_id, volume=volume))
+                return
+            if path.startswith("/api/leaks/"):
+                parts = [p for p in path[len("/api/leaks/") :].split("/") if p]
+                if len(parts) != 2:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected /api/leaks/<track>/<file>"})
+                    return
+                fname, blob = self.server.engine.get_leak_file(parts[0], parts[1])
+                self.send_response(int(HTTPStatus.OK))
+                self._send_security_headers()
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                self.send_header("Content-Length", str(len(blob)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(blob)
                 return
             if path.startswith("/api/writeup/"):
                 parts = [p for p in path[len("/api/writeup/") :].split("/") if p]
@@ -236,6 +263,10 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/attackbox/down":
                 self._send_json(HTTPStatus.OK, self.server.engine.attackbox_down())
+                return
+            if path.startswith("/api/tracks/") and path.endswith("/verify"):
+                track_id = path[len("/api/tracks/") : -len("/verify")].strip("/")
+                self._send_json(HTTPStatus.OK, self.server.engine.verify_track(track_id))
                 return
             if path in ("/api/flags/submit", "/api/flag/submit"):
                 res = self.server.engine.submit_flag(

@@ -32,12 +32,17 @@ CONTAINER_PROFILES: dict[str, dict[str, Any]] = {
     "illumos": {
         "runtime": "zone",
         "oses": ("omnios", "devuan", "alpine"),
-        "experimental": True,
+        "experimental": False,
         "requires_opt_in": True,
     },
 }
 
 SECTIONS: tuple[str, ...] = ("containers", "vms", "specialized", "binexp")
+
+HOST_SUPPORT_TIERS: dict[str, tuple[str, ...]] = {
+    "class_1": ("freebsd", "linux", "windows"),
+    "class_2": ("openbsd", "netbsd", "illumos", "macos"),
+}
 
 ATTACKBOX_TIERS: dict[str, dict[str, Any]] = {
     "debian": {
@@ -271,6 +276,7 @@ def get_catalog_payload() -> dict[str, Any]:
             for host, cfg in CONTAINER_PROFILES.items()
         },
         "sections": list(SECTIONS),
+        "host_support_tiers": {k: list(v) for k, v in HOST_SUPPORT_TIERS.items()},
         "attackbox_tiers": {
             os_id: {**meta, "packages": list(meta["packages"])}
             for os_id, meta in ATTACKBOX_TIERS.items()

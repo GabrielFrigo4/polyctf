@@ -1,4 +1,5 @@
 [track]
+mode = "track"
 id = "pilot-01"
 codename = "Operation Meridian"
 version = "2.0"
@@ -9,6 +10,7 @@ summary = "Trilha piloto multi-SO comparando servicos, controle de acesso e miti
 supported_oses = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]
 
 [flags]
+prefix = "POLYCTF"
 dynamic_dir = "/var/lib/polyctf"
 env_override = "POLYCTF_FLAG_DIR"
 

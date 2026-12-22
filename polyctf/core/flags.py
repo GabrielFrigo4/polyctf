@@ -56,16 +56,31 @@ def load_or_create_secret(data_dir: Path) -> bytes:
     return secret
 
 
-def derive_flag(track_id: str, os_id: str, level: int, secret: bytes) -> str:
+def normalize_flag_prefix(prefix: str | None) -> str:
+    """Normalize a diegetic flag prefix (defaults to 'POLYCTF')."""
+    raw = (prefix or "POLYCTF").strip().strip("{}").upper()
+    if not raw or not all(ch.isalnum() or ch in "_-" for ch in raw):
+        raise PolyCTFSecurityError(f"Invalid flag prefix: {prefix!r}")
+    return raw
+
+
+def derive_flag(
+    track_id: str,
+    os_id: str,
+    level: int,
+    secret: bytes,
+    prefix: str | None = None,
+) -> str:
     """Derive a deterministic per-installation flag using HMAC-SHA256."""
     clean_track = validate_identifier(track_id, "track_id")
     clean_os = validate_identifier(os_id, "os_id")
     clean_level = validate_level(level)
     if not isinstance(secret, (bytes, bytearray)) or len(secret) < 16:
         raise ValueError("Secret key must be at least 16 bytes")
+    tag = normalize_flag_prefix(prefix)
     message = f"{clean_track}:{clean_os}:{clean_level}".encode("utf-8")
     digest = hmac.new(bytes(secret), message, hashlib.sha256).hexdigest()[:32]
-    return f"{FLAG_PREFIX}{digest}{FLAG_SUFFIX}"
+    return f"{tag}{{{digest}}}"
 
 
 def verify_flag(
@@ -74,11 +89,12 @@ def verify_flag(
     os_id: str,
     level: int,
     secret: bytes,
+    prefix: str | None = None,
 ) -> bool:
     """Verify a submitted flag against the derived value in constant time."""
     if not isinstance(submitted, str) or len(submitted) > 256:
         return False
-    expected = derive_flag(track_id, os_id, level, secret)
+    expected = derive_flag(track_id, os_id, level, secret, prefix=prefix)
     return hmac.compare_digest(expected.encode("utf-8"), submitted.strip().encode("utf-8"))
 
 

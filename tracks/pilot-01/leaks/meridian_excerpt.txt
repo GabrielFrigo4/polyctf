@@ -1,0 +1,4 @@
+# Meridian Logistics - staging note (redacted)
+endpoint: /search?q=<term>
+backend: sqlite3 (local file)
+daemon: meridian_svc <token>

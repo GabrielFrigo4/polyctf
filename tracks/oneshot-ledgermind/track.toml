@@ -1,0 +1,43 @@
+[track]
+id = "oneshot-ledgermind"
+codename = "LedgerMind: Auditoria Fantasma"
+summary = "Investigue o SaaS de um amigo e recupere o código de auditoria dos usuários reais oculto no banco SQLite."
+version = "1.0"
+mode = "oneshot"
+section = "containers"
+runtime = "incus"
+host_os = "any"
+primary_os = "debian"
+supported_oses = ["debian", "alpine", "freebsd"]
+style = "narrative"
+unlock_writeup_on_solve = true
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+prefix = "LEDGER"
+
+[[levels]]
+number = 1
+title = "Contagem Real"
+category = "web-sqlite"
+port = 8091
+points = 250
+flag_file = "audit_receipt.txt"
+tier = "foundation"
+module = "sql-injection"
+ephemeral_containers = true
+learning_goal = "Identificar concatenação insegura em consulta SQLite e extrair registros restritos sem alterar o banco."
+atomic_skills = ["http-recon", "sqlite-union-injection", "code-reading"]
+defense_introduced = "Consultas parametrizadas com placeholders `?`."
+remediation_note = "Substitua f-strings SQL por `cursor.execute(sql, (param,))`."
+briefing = "Seu amigo jura que o LedgerMind tem 10.000 clientes ativos. Analise o dossiê vazado e descubra o token de auditoria da conta real."
+hints = [
+  "Compare o trecho vazado em leaks/app_excerpt.py com o esquema em leaks/schema.sql.",
+  "A rota /api/metrics?plan=... concatena o parâmetro diretamente na cláusula WHERE."
+]
+
+[levels.os_notes]
+debian = "Execute via Python stdlib ou container Incus Debian."
+alpine = "Compatível com Python stdlib em Alpine."
+freebsd = "Compatível com Python stdlib em FreeBSD/Devuan."

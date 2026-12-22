@@ -33,6 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
     track_sub = p_track.add_subparsers(dest="track_cmd", required=True)
     p_list = track_sub.add_parser("list", help="List available tracks.")
     p_list.add_argument("--section", default=None)
+    p_list.add_argument("--mode", default=None, choices=("track", "oneshot"))
     p_list.add_argument("--os", dest="os_id", default=None)
     p_list.add_argument("--json", action="store_true", dest="as_json")
     p_show = track_sub.add_parser("show", help="Show detailed levels for a track.")
@@ -64,8 +65,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ab = sub.add_parser("attackbox", help="Manage the isolated AttackBox machine.")
     ab_sub = p_ab.add_subparsers(dest="attackbox_cmd", required=True)
     p_ab_up = ab_sub.add_parser("up", help="Start or dry-run the AttackBox.")
-    p_ab_up.add_argument("--os", dest="os_id", required=True)
-    p_ab_up.add_argument("--mode", default="vm", choices=("vm", "container"))
+    p_ab_up.add_argument("--os", dest="os_id", default=None)
+    p_ab_up.add_argument("--mode", default=None, choices=("vm", "container"))
     p_ab_up.add_argument("--dry-run", action="store_true")
     p_ab_up.add_argument("--ram", type=int, default=1024)
     p_ab_up.add_argument("--cpus", type=int, default=2)
@@ -82,6 +83,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_sub.add_argument("--os", dest="os_id", required=True)
     p_sub.add_argument("--level", type=int, required=True)
     p_sub.add_argument("flag")
+
+    p_ver = sub.add_parser("verify", help="Run a track automated solvability verifier.")
+    p_ver.add_argument("track_id")
+    p_ver.add_argument("--json", action="store_true", dest="as_json")
 
     p_web = sub.add_parser("web", help="Launch the local Web UI strictly on 127.0.0.1.")
     p_web.add_argument("--port", type=int, default=8787)
@@ -127,7 +132,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.command == "track":
             if args.track_cmd == "list":
-                tracks = engine.list_tracks(section=args.section, os_id=args.os_id)
+                tracks = engine.list_tracks(section=args.section, os_id=args.os_id, mode=args.mode)
                 if args.as_json:
                     _print_json([t.to_dict() for t in tracks])
                 else:
@@ -174,9 +179,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.command == "attackbox":
             if args.attackbox_cmd == "up":
+                from polyctf.core.attackbox import default_attackbox_plan
+                from polyctf.core.containers import detect_container_host
+
+                def_mode, def_os = default_attackbox_plan(detect_container_host())
                 res = engine.attackbox_up(
-                    os_id=args.os_id,
-                    mode=args.mode,
+                    os_id=args.os_id or def_os,
+                    mode=args.mode or def_mode,
                     dry_run=args.dry_run,
                     ram_mb=args.ram,
                     cpus=args.cpus,
@@ -205,6 +214,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             res = engine.submit_flag(args.track_id, args.os_id, args.level, args.flag)
             _print_json(res)
             return 0 if res["valid"] else 1
+
+        if args.command == "verify":
+            res = engine.verify_track(args.track_id)
+            if args.as_json:
+                _print_json(res)
+            else:
+                status_lbl = "PASS" if res["passed"] else "FAIL"
+                print(f"[{status_lbl}] verify {res['track_id']} ({res.get('verifier', 'none')})")
+                if res["stdout"].strip():
+                    print(res["stdout"].strip())
+                if res["stderr"].strip():
+                    print(res["stderr"].strip(), file=sys.stderr)
+            return 0 if res["passed"] else 1
 
         if args.command == "web":
             run_web_server(engine=engine, port=args.port)

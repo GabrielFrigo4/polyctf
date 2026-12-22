@@ -1,10 +1,7 @@
-# Trilha Piloto: pilot-01 (Operation Meridian)
+# pilot-01: Operation Meridian
 
-Trilha educacional multi-SO para o PolyCTF demonstrar diferencas de administracao, servicos e arquitetura entre Debian 64, FreeBSD e OpenBSD.
+Trilha principal multi-SO demonstrando progressão completa (`1.1` web, `1.2` pós-exploração em host, `1.3` análise binária) nos 7 sistemas alvo do PolyCTF.
 
-## Estrutura
-
-- `track.toml`: manifesto declarativo com niveis, portas, dicas e notas comparativas por SO.
-- `level1_web/`: servico HTTP em Python 3 stdlib + SQLite (`127.0.0.1:8081`).
-- `level2_host/`: scripts POSIX de provisionamento comparativo (`systemd` vs `rc.d`).
-- `level3_bin/`: utilitario C11 portavel (`meridian_svc.c`) e `Makefile` POSIX.
+- **Modo**: `track`
+- **Artefatos**: `dossier.md`, `leaks/meridian_excerpt.txt`, `almanac.md`
+- **Verificador**: `python3 -m polyctf verify pilot-01`

@@ -10,6 +10,7 @@ from typing import Any
 from polyctf.core.attackbox import (
     AttackBoxSpec,
     build_attackbox_plan,
+    default_attackbox_plan,
     format_attackbox_commands,
     render_attackbox_userdata,
 )
@@ -43,6 +44,9 @@ from polyctf.core.tracks import (
     compare_track_oses,
     discover_tracks,
     import_track_pack,
+    read_track_almanac,
+    read_track_dossier,
+    read_track_leak,
     read_track_writeup,
 )
 
@@ -84,8 +88,9 @@ class PolyCTFEngine:
         section: str | None = None,
         os_id: str | None = None,
         host_os: str | None = None,
+        mode: str | None = None,
     ) -> list[TrackSpec]:
-        """Return discovered Track Packs filtered optionally by section, OS, and host OS."""
+        """Return discovered Track Packs filtered optionally by section, OS, host OS, and mode."""
         tracks = list(discover_tracks(self._extra_track_dirs).values())
         if section:
             clean_sec = validate_identifier(section, "section")
@@ -96,6 +101,9 @@ class PolyCTFEngine:
         if host_os:
             clean_host = host_os.strip().lower()
             tracks = [t for t in tracks if t.host_os in ("any", clean_host)]
+        if mode:
+            clean_mode = mode.strip().lower()
+            tracks = [t for t in tracks if t.mode == clean_mode]
         return tracks
 
     def get_track(self, track_id: str) -> TrackSpec:
@@ -135,6 +143,77 @@ class PolyCTFEngine:
             "content": content,
         }
 
+    def get_dossier(self, track_id: str) -> dict[str, Any]:
+        """Return the in-universe pre-engagement dossier and leak file list for a track."""
+        track = self.get_track(track_id)
+        return {
+            "track_id": track.track_id,
+            "has_dossier": bool(track.dossier_path and track.dossier_path.is_file()),
+            "content": read_track_dossier(track),
+            "leak_files": list(track.leak_files),
+        }
+
+    def get_almanac(self, track_id: str, volume: str | None = None) -> dict[str, Any]:
+        """Return the non-spoiler technical almanac (single file or volume)."""
+        track = self.get_track(track_id)
+        active_vol, content = read_track_almanac(track, volume=volume)
+        return {
+            "track_id": track.track_id,
+            "has_almanac": bool(active_vol),
+            "volume": active_vol,
+            "volumes": list(track.almanac_volumes),
+            "content": content,
+        }
+
+    def get_leak_file(self, track_id: str, filename: str) -> tuple[str, bytes]:
+        """Return raw bytes for a safe leak artifact inside a track."""
+        track = self.get_track(track_id)
+        return (filename, read_track_leak(track, filename))
+
+    def verify_track(self, track_id: str, timeout: int = 60) -> dict[str, Any]:
+        """Run a track's automated solvability verifier in an isolated environment."""
+        import os as _os
+        import sys as _sys
+
+        track = self.get_track(track_id)
+        if not track.verifier_path or not track.verifier_path.is_file():
+            return {
+                "track_id": track.track_id,
+                "has_verifier": False,
+                "passed": False,
+                "returncode": -1,
+                "stdout": "",
+                "stderr": "No verify.py or solve.sh found in track directory.",
+            }
+        safe_env = {
+            "PATH": _os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": str(track.root_dir),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "POLYCTF_TRACK_DIR": str(track.root_dir),
+        }
+        if track.verifier_path.suffix == ".py":
+            cmd = [_sys.executable, "-B", str(track.verifier_path)]
+        else:
+            cmd = ["sh", str(track.verifier_path)]
+        proc = subprocess.run(
+            cmd,
+            cwd=str(track.root_dir),
+            env=safe_env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return {
+            "track_id": track.track_id,
+            "has_verifier": True,
+            "verifier": track.verifier_path.name,
+            "passed": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "stdout": proc.stdout[-4000:],
+            "stderr": proc.stderr[-4000:],
+        }
+
     def import_track(self, source: str) -> TrackSpec:
         """Safely import a Track Pack and register it in SQLite state."""
         spec = import_track_pack(source, self.user_tracks_dir)
@@ -158,7 +237,7 @@ class PolyCTFEngine:
         if clean_os not in track.supported_oses:
             raise PolyCTFSecurityError(f"OS {clean_os!r} is not supported by track {track.track_id!r}")
         lvl_spec = track.get_level(validate_level(level))
-        ok = verify_flag(flag, track.track_id, clean_os, lvl_spec.number, self.secret)
+        ok = verify_flag(flag, track.track_id, clean_os, lvl_spec.number, self.secret, prefix=track.flag_prefix)
         if not ok and clean_os == "debian":
             ok = verify_flag(flag, track.track_id, "debian64", lvl_spec.number, self.secret)
         already_solved = False
@@ -303,15 +382,16 @@ class PolyCTFEngine:
         ports = allocate_loopback_ports(guest_ports)
         inst_dir = self.instances_dir / track.track_id / f"{runtime}-{os_id}"
         inst_dir.mkdir(parents=True, exist_ok=True)
+        c_name = f"polyctf-{track.track_id}-{os_id}"
         c_spec = ContainerLaunchSpec(
+            name=c_name,
             track_id=track.track_id,
             os_id=os_id,
             runtime=runtime,
             host_os=host_os,
-            runtime_dir=inst_dir,
             port_forwards=ports,
         )
-        cmd = build_container_cmd(c_spec)
+        cmd = build_container_cmd(c_spec, allow_system_containers=(allow_system_containers or dry_run))
         status = "dry-run"
         pid: int | None = None
         if not dry_run:
@@ -351,7 +431,7 @@ class PolyCTFEngine:
             if inst_runtime == "qemu":
                 stopped = stop_vm_pid(existing.get("pid"))
             else:
-                stop_cmd = stop_container_cmd(clean_track, clean_os, inst_runtime)
+                stop_cmd = stop_container_cmd(inst_runtime, f"polyctf-{clean_track}-{clean_os}")
                 if stop_cmd and shutil.which(stop_cmd[0]):
                     subprocess.run(stop_cmd, check=False, capture_output=True, text=True)
                     stopped = True
@@ -389,9 +469,13 @@ class PolyCTFEngine:
         """Reconcile PIDs and return current AttackBox instance state."""
         self.store.reconcile_stale_pids()
         inst = self.store.get_attackbox_instance()
+        host_os = detect_container_host()
+        def_mode, def_os = default_attackbox_plan(host_os)
         return {
             "active": bool(inst and inst.get("status") in ("running", "dry-run")),
-            "host_os": detect_container_host(),
+            "host_os": host_os,
+            "default_mode": def_mode,
+            "default_os": def_os,
             "instance": inst,
         }
 
@@ -485,8 +569,8 @@ class PolyCTFEngine:
             "ports": {"22": ssh_port},
             "serial_sock": str(plan.get("serial_sock", "")),
             "monitor_sock": str(plan.get("monitor_sock", "")),
-            "ssh_command": str(commands.get("ssh", f"ssh -p {ssh_port} analyst@127.0.0.1")),
-            "console_command": str(commands.get("console", "")),
+            "ssh_command": str(commands.get("ssh_command", f"ssh -p {ssh_port} {clean_os}@127.0.0.1")),
+            "console_command": str(commands.get("console_command", "")),
         }
         self.store.upsert_instance(record)
         return {
@@ -505,7 +589,7 @@ class PolyCTFEngine:
             if inst_runtime == "qemu":
                 stopped = stop_vm_pid(existing.get("pid"))
             else:
-                stop_cmd = stop_container_cmd("attackbox", str(existing["os_id"]), inst_runtime)
+                stop_cmd = stop_container_cmd(inst_runtime, f"polyctf-attackbox-{existing['os_id']}")
                 if stop_cmd and shutil.which(stop_cmd[0]):
                     subprocess.run(stop_cmd, check=False, capture_output=True, text=True)
                     stopped = True

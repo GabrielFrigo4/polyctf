@@ -26,7 +26,7 @@
 	};
 
 	function vmOsList() {
-		return (state.catalog && state.catalog.vm_os_ids) || DEFAULT_VM_OSES;
+		return (state.catalog && state.catalog.vm_oses) || DEFAULT_VM_OSES;
 	}
 
 	function containerProfile(host) {
