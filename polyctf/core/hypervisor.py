@@ -41,6 +41,18 @@ OVMF_VARS_CANDIDATES = (
 )
 
 
+def detect_qemu_binary(arch: str | None = None) -> str:
+    """Select the QEMU system binary matching the host CPU architecture."""
+    raw = (arch if arch is not None else platform.machine()).strip().lower()
+    if raw in ("aarch64", "arm64"):
+        return "qemu-system-aarch64"
+    if raw in ("riscv64", "rv64"):
+        return "qemu-system-riscv64"
+    if raw in ("x86_64", "amd64", "x64"):
+        return "qemu-system-x86_64"
+    return "qemu-system-x86_64"
+
+
 @dataclass(frozen=True)
 class VmLaunchSpec:
     """Deterministic launch specification for an isolated PolyCTF QEMU guest."""
@@ -55,7 +67,7 @@ class VmLaunchSpec:
     cpus: int = 2
     uefi_required: bool = False
     accel: str = "tcg"
-    qemu_binary: str = "qemu-system-x86_64"
+    qemu_binary: str = field(default_factory=detect_qemu_binary)
     arena_socket: Path | None = None
     arena_port: int | None = None
     arena_role: str = ""
@@ -75,6 +87,18 @@ def _validate_unix_sock_path(path: Path) -> str:
     return _escape_qemu_opt(raw)
 
 
+def resolve_unix_socket_path(runtime_dir: Path, vm_name: str, kind: str) -> Path:
+    """Build a short Unix socket path (<100 bytes) under XDG_RUNTIME_DIR or /tmp."""
+    digest = hashlib.sha256(f"{runtime_dir}:{vm_name}:{kind}".encode("utf-8")).hexdigest()[:12]
+    xdg_rt = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    if xdg_rt:
+        candidate = Path(xdg_rt) / "polyctf" / f"{digest}.sock"
+        if len(str(candidate).encode("utf-8")) < 100:
+            return candidate
+    uid = os.getuid() if hasattr(os, "getuid") else 0
+    return Path(f"/tmp/polyctf-{uid}") / f"{digest}.sock"
+
+
 def _probe_qemu_accels(qemu_bin: str) -> set[str]:
     if not shutil.which(qemu_bin):
         return set()
@@ -91,9 +115,10 @@ def _probe_qemu_accels(qemu_bin: str) -> set[str]:
         return set()
 
 
-def detect_host_accel(qemu_bin: str = "qemu-system-x86_64") -> tuple[str, str]:
+def detect_host_accel(qemu_bin: str | None = None) -> tuple[str, str]:
     """Detect the best unprivileged QEMU accelerator and CPU model for the host."""
-    supported = _probe_qemu_accels(qemu_bin)
+    resolved_bin = qemu_bin or detect_qemu_binary()
+    supported = _probe_qemu_accels(resolved_bin)
     plat = sys.platform.lower()
     arch = platform.machine().lower()
     if plat.startswith("linux"):
@@ -127,23 +152,66 @@ def locate_ovmf_vars() -> Path | None:
     return None
 
 
+def _probe_windows_virtualization() -> dict[str, bool]:
+    """Probe Hyper-V, Hyper-V Administrators group (S-1-5-32-578), and WSL2 without Admin."""
+    vmms_path = Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32" / "vmms.exe"
+    hyperv_installed = vmms_path.is_file()
+    wsl_available = bool(shutil.which("wsl"))
+    hyperv_admin_group = False
+    if shutil.which("whoami"):
+        try:
+            res = subprocess.run(
+                ["whoami", "/groups"],
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=5,
+            )
+            hyperv_admin_group = "S-1-5-32-578" in res.stdout
+        except (OSError, subprocess.TimeoutExpired):
+            hyperv_admin_group = False
+    return {
+        "hyperv_installed": hyperv_installed,
+        "hyperv_admin_group": hyperv_admin_group,
+        "wsl_available": wsl_available,
+    }
+
+
 def doctor() -> dict[str, Any]:
     """Run a non-destructive host capability, hypervisor, and container runtime check."""
-    qemu_bin = shutil.which("qemu-system-x86_64")
+    qemu_name = detect_qemu_binary()
+    qemu_bin = shutil.which(qemu_name)
+    qemu_x86_64 = shutil.which("qemu-system-x86_64")
     qemu_img = shutil.which("qemu-img")
     git_bin = shutil.which("git")
     iso_tool = detect_iso_tool()
-    accel, cpu_model = detect_host_accel()
+    accel, cpu_model = detect_host_accel(qemu_name)
     ovmf = locate_ovmf()
     host_os = detect_container_host()
-    runtimes = probe_container_runtimes()
+    runtimes = dict(probe_container_runtimes())
     raw_profile = CONTAINER_PROFILES.get(host_os)
     container_profile = (
         {**raw_profile, "oses": list(raw_profile["oses"])} if raw_profile else None
     )
     notes: list[str] = []
-    if sys.platform.startswith("freebsd") and shutil.which("bhyve"):
-        notes.append("Native bhyve detected; VM track defaults to unprivileged QEMU user-mode.")
+    windows_virt: dict[str, bool] | None = None
+    if sys.platform == "win32":
+        windows_virt = _probe_windows_virtualization()
+        runtimes["wsl"] = windows_virt["wsl_available"]
+        runtimes["hyperv"] = windows_virt["hyperv_installed"]
+        if windows_virt["hyperv_installed"] and not windows_virt["hyperv_admin_group"]:
+            notes.append(
+                "Hyper-V detected; add user to Hyper-V Administrators (S-1-5-32-578) for unprivileged use."
+            )
+        elif windows_virt["hyperv_installed"] and windows_virt["hyperv_admin_group"]:
+            notes.append("Hyper-V ready without elevation (member of S-1-5-32-578).")
+    if sys.platform.startswith("freebsd"):
+        for tool in ("bhyve", "bastille", "lxc", "fbc"):
+            runtimes[tool] = bool(shutil.which(tool))
+        if runtimes["bhyve"]:
+            notes.append("Native bhyve detected; VM track defaults to unprivileged QEMU user-mode.")
     if sys.platform.startswith("openbsd") and shutil.which("vmctl"):
         notes.append("Native vmm/vmctl detected; VM track defaults to unprivileged QEMU user-mode.")
     return {
@@ -151,7 +219,8 @@ def doctor() -> dict[str, Any]:
         "platform": sys.platform,
         "host_os": host_os,
         "arch": platform.machine(),
-        "qemu_system_x86_64": bool(qemu_bin),
+        "qemu_binary": qemu_name,
+        "qemu_system_x86_64": bool(qemu_x86_64 or qemu_bin),
         "qemu_img": bool(qemu_img),
         "git": bool(git_bin),
         "iso_builder": iso_tool or "python-iso9660",
@@ -160,6 +229,7 @@ def doctor() -> dict[str, Any]:
         "ovmf_path": str(ovmf) if ovmf else None,
         "runtimes": runtimes,
         "container_profile": container_profile,
+        "windows_virtualization": windows_virt,
         "ready": bool(qemu_bin and qemu_img),
         "notes": notes,
     }
@@ -197,6 +267,19 @@ def _append_arena_netdev(cmd: list[str], spec: VmLaunchSpec, track: str, os_id: 
     is_server = role in ("target", "server", "listen")
     mode = spec.arena_mode.strip().lower()
     if mode == "unix" and spec.arena_socket is not None:
+        if os.name == "nt":
+            arena_port = spec.arena_port or allocate_loopback_ports([1])[1]
+            port = validate_port(arena_port, "arena_port")
+            endpoint = f"listen=127.0.0.1:{port}" if is_server else f"connect=127.0.0.1:{port}"
+            cmd.extend(
+                [
+                    "-netdev",
+                    f"socket,id=net1,{endpoint}",
+                    "-device",
+                    f"virtio-net-pci,netdev=net1,mac={deterministic_mac(track, os_id, 1)}",
+                ]
+            )
+            return
         sock_path = _validate_unix_sock_path(spec.arena_socket)
         server_flag = "on" if is_server else "off"
         cmd.extend(
@@ -244,8 +327,15 @@ def build_qemu_cmd(
         h_port = validate_port(host_port, "host_port")
         netdev_parts.append(f"hostfwd=tcp:{host}:{h_port}-:{g_port}")
 
-    serial_sock = _validate_unix_sock_path(spec.runtime_dir / f"{vm_name}.serial.sock")
-    monitor_sock = _validate_unix_sock_path(spec.runtime_dir / f"{vm_name}.monitor.sock")
+    if os.name == "nt":
+        ctrl_ports = allocate_loopback_ports([1, 2])
+        serial_arg = f"tcp:127.0.0.1:{ctrl_ports[1]},server=on,wait=off"
+        monitor_arg = f"tcp:127.0.0.1:{ctrl_ports[2]},server=on,wait=off"
+    else:
+        serial_sock = _validate_unix_sock_path(resolve_unix_socket_path(spec.runtime_dir, vm_name, "serial"))
+        monitor_sock = _validate_unix_sock_path(resolve_unix_socket_path(spec.runtime_dir, vm_name, "monitor"))
+        serial_arg = f"unix:{serial_sock},server,nowait"
+        monitor_arg = f"unix:{monitor_sock},server,nowait"
     pid_file = str(spec.runtime_dir / f"{vm_name}.pid")
     overlay_arg = _escape_qemu_opt(str(spec.overlay_path))
     seed_arg = _escape_qemu_opt(str(spec.seed_path))
@@ -268,9 +358,9 @@ def build_qemu_cmd(
         "-display",
         "none",
         "-serial",
-        f"unix:{serial_sock},server,nowait",
+        serial_arg,
         "-monitor",
-        f"unix:{monitor_sock},server,nowait",
+        monitor_arg,
         "-pidfile",
         pid_file,
         "-drive",
