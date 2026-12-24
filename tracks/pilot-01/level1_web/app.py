@@ -24,10 +24,14 @@ def read_level_flag() -> str:
 def init_db(db_path: Path) -> sqlite3.Connection:
     """Initialize the local SQLite database with seed.sql."""
     conn = sqlite3.connect(db_path, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.executescript(SEED_PATH.read_text(encoding="utf-8"))
-    conn.commit()
-    return conn
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.executescript(SEED_PATH.read_text(encoding="utf-8"))
+        conn.commit()
+        return conn
+    except BaseException:
+        conn.close()
+        raise
 
 
 class MeridianWebServer(ThreadingHTTPServer):
@@ -38,6 +42,14 @@ class MeridianWebServer(ThreadingHTTPServer):
     def __init__(self, port: int, db_path: Path) -> None:
         self.conn = init_db(db_path)
         super().__init__(("127.0.0.1", port), MeridianHandler)
+
+    def server_close(self) -> None:
+        """Close the SQLite connection and release the listening socket."""
+        try:
+            if getattr(self, "conn", None) is not None:
+                self.conn.close()
+        finally:
+            super().server_close()
 
 
 class MeridianHandler(BaseHTTPRequestHandler):

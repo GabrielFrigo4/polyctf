@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from polyctf.core.attackbox import build_attackbox_plan, format_attackbox_commands
 from polyctf.core.cloudinit import render_seed_files, render_serial_bootstrap
@@ -46,7 +47,8 @@ class TestAttackBoxNet(unittest.TestCase):
                 arena_role="server",
                 arena_mode="unix",
             )
-            unix_joined = " ".join(build_qemu_cmd(unix_spec))
+            with patch("polyctf.core.hypervisor.os.name", "posix"):
+                unix_joined = " ".join(build_qemu_cmd(unix_spec))
             self.assertIn("id=net1", unix_joined)
             self.assertIn("addr.type=unix", unix_joined)
             self.assertNotIn("mcast=", unix_joined)
@@ -70,7 +72,7 @@ class TestAttackBoxNet(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             runtime = Path(tmp)
             long_sock = Path("/" + "a" * 102 + ".sock")
-            with self.assertRaises(PolyCTFSecurityError):
+            with patch("polyctf.core.hypervisor.os.name", "posix"), self.assertRaises(PolyCTFSecurityError):
                 build_qemu_cmd(
                     VmLaunchSpec(
                         track_id="pilot-01",

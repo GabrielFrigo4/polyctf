@@ -87,11 +87,13 @@ class TestContainersAndEngine(unittest.TestCase):
                 self.assertIn(key, captured)
 
     def test_attackbox_dry_run_never_persists_active_true(self) -> None:
+        """Ensure attackbox dry-run never persists an active instance on any host OS."""
         with tempfile.TemporaryDirectory() as tmp:
             eng = PolyCTFEngine(data_dir=Path(tmp))
-            res = eng.attackbox_up("debian", mode="container", dry_run=True, allow_system_containers=True)
-            self.assertEqual(res["status"], "dry-run")
-            status = eng.attackbox_status()
+            with mock.patch("polyctf.core.engine.detect_container_host", return_value="linux"):
+                res = eng.attackbox_up("debian", mode="container", dry_run=True, allow_system_containers=True)
+                self.assertEqual(res["status"], "dry-run")
+                status = eng.attackbox_status()
             self.assertFalse(status["active"])
             self.assertIsNone(status["instance"])
 
