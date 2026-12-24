@@ -33,10 +33,12 @@ from polyctf.core.containers import (
 from polyctf.core.flags import generate_track_flags, load_or_create_secret, verify_flag
 from polyctf.core.hypervisor import (
     VmLaunchSpec,
+    _is_windows,
     allocate_loopback_ports,
     build_qemu_cmd,
     detect_host_accel,
     doctor,
+    resolve_unix_socket_path,
     stop_vm_pid,
 )
 from polyctf.core.images import base_image_path, create_cow_overlay, get_image_spec
@@ -44,6 +46,7 @@ from polyctf.core.security import PolyCTFSecurityError, validate_identifier, val
 from polyctf.core.state import StateStore, get_data_dir
 from polyctf.core.tracks import (
     TrackSpec,
+    builtin_tracks_dir,
     compare_track_oses,
     discover_tracks,
     import_track_pack,
@@ -52,6 +55,14 @@ from polyctf.core.tracks import (
     read_track_leak,
     read_track_writeup,
 )
+
+
+def _extract_tcp_endpoint(cmd: list[str], flag: str) -> str:
+    """Return the ``127.0.0.1:<port>`` endpoint of the QEMU ``tcp:`` argument following ``flag``."""
+    for idx, token in enumerate(cmd[:-1]):
+        if token == flag and cmd[idx + 1].startswith("tcp:"):
+            return cmd[idx + 1][4:].split(",", 1)[0]
+    return ""
 
 
 class PolyCTFEngine:
@@ -173,12 +184,18 @@ class PolyCTFEngine:
         track = self.get_track(track_id)
         return (filename, read_track_leak(track, filename))
 
-    def verify_track(self, track_id: str, timeout: int = 60) -> dict[str, Any]:
-        """Run a track's automated solvability verifier in an isolated environment."""
+    def verify_track(self, track_id: str, timeout: int = 60, builtin_only: bool = False) -> dict[str, Any]:
+        """Run a track's automated solvability verifier in an isolated environment.
+
+        When ``builtin_only`` is true, the track must live under the built-in tracks
+        directory; otherwise ``PolyCTFSecurityError`` is raised.
+        """
         import os as _os
         import sys as _sys
 
         track = self.get_track(track_id)
+        if builtin_only and not track.root_dir.resolve().is_relative_to(builtin_tracks_dir().resolve()):
+            raise PolyCTFSecurityError(f"Track {track.track_id!r} is not a built-in track")
         if not track.verifier_path or not track.verifier_path.is_file():
             return {
                 "track_id": track.track_id,
@@ -271,7 +288,9 @@ class PolyCTFEngine:
         lvl_spec = track.get_level(validate_level(level))
         ok = verify_flag(flag, track.track_id, clean_os, lvl_spec.number, self.secret, prefix=track.flag_prefix)
         if not ok and clean_os == "debian":
-            ok = verify_flag(flag, track.track_id, "debian64", lvl_spec.number, self.secret)
+            ok = verify_flag(
+                flag, track.track_id, "debian64", lvl_spec.number, self.secret, prefix=track.flag_prefix
+            )
         if not ok:
             static_flag = self._load_oneshot_static_flag(track)
             if static_flag and _hmac.compare_digest(flag.strip(), static_flag):
@@ -330,6 +349,7 @@ class PolyCTFEngine:
             clean_os,
             [lvl.number for lvl in track.levels],
             self.secret,
+            prefix=track.flag_prefix,
         )
         flag_files = {lvl.flag_file: flag_map[lvl.number] for lvl in track.levels}
         provision_script = self._load_provision_script(track, clean_os)
@@ -359,10 +379,15 @@ class PolyCTFEngine:
         )
         cmd = build_qemu_cmd(launch_spec)
         vm_name = f"polyctf-{track.track_id}-{clean_os}"
-        serial_sock = str(inst_dir / f"{vm_name}.serial.sock")
-        monitor_sock = str(inst_dir / f"{vm_name}.monitor.sock")
+        if _is_windows():
+            serial_sock = _extract_tcp_endpoint(cmd, "-serial")
+            monitor_sock = _extract_tcp_endpoint(cmd, "-monitor")
+            console_command = f"tcp://{serial_sock}"
+        else:
+            serial_sock = str(resolve_unix_socket_path(inst_dir, vm_name, "serial"))
+            monitor_sock = str(resolve_unix_socket_path(inst_dir, vm_name, "monitor"))
+            console_command = f"socat -,raw,echo=0 UNIX-CONNECT:{serial_sock}"
         ssh_command = f"ssh -p {ports[22]} {img_spec.default_user}@127.0.0.1"
-        console_command = f"socat -,raw,echo=0 UNIX-CONNECT:{serial_sock}"
 
         pid: int | None = None
         status = "dry-run"

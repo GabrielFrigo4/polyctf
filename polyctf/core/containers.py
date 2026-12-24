@@ -67,6 +67,18 @@ def _normalize_mount_source(src_raw: str) -> str:
     return posixpath.normpath(cleaned)
 
 
+_BLOCKED_SYSTEM_PREFIXES = ("/etc", "/proc", "/sys", "/dev", "/run", "/var/run", "/root/.ssh")
+_BLOCKED_HOME_SUBPATHS = (
+    ".ssh",
+    ".gnupg",
+    ".aws",
+    ".docker",
+    ".kube",
+    ".config/incus",
+    ".local/share/keyrings",
+)
+
+
 def _validate_bind_mount(mount_entry: str) -> None:
     stripped = mount_entry.strip()
     if len(stripped) >= 2 and stripped[0].isalpha() and stripped[1] == ":":
@@ -84,19 +96,24 @@ def _validate_bind_mount(mount_entry: str) -> None:
     if norm_posix in ("/", "/etc") or norm_posix.startswith("/etc/"):
         raise PolyCTFSecurityError(f"Dangerous bind mount blocked: {src_raw!r}")
 
-    resolved = Path(src_raw).expanduser().resolve(strict=False)
-    forbidden: list[Path] = [Path("/"), Path("/etc")]
+    resolved = Path(os.path.realpath(os.path.expanduser(src_raw)))
+
+    def _under(base: Path) -> bool:
+        return resolved == base or base in resolved.parents
+
+    exact_only: list[Path] = [Path("/")]
+    tree_blocked: list[Path] = [Path(p) for p in _BLOCKED_SYSTEM_PREFIXES]
+    tree_blocked.extend(Path(os.path.realpath(p)) for p in _BLOCKED_SYSTEM_PREFIXES)
     home_env = os.environ.get("HOME")
     if home_env:
-        forbidden.append(Path(home_env).expanduser().resolve(strict=False))
+        home = Path(os.path.realpath(os.path.expanduser(home_env)))
+        exact_only.append(home)
+        tree_blocked.extend(home / sub for sub in _BLOCKED_HOME_SUBPATHS)
     polyctf_home = os.environ.get("POLYCTF_HOME")
     if polyctf_home:
-        forbidden.append(Path(polyctf_home).expanduser().resolve(strict=False))
-    for blocked in forbidden:
-        if resolved == blocked:
-            raise PolyCTFSecurityError(f"Dangerous bind mount blocked: {src_raw!r}")
-    if resolved == Path("/etc") or Path("/etc") in resolved.parents:
-        raise PolyCTFSecurityError(f"Host /etc bind mount blocked: {src_raw!r}")
+        tree_blocked.append(Path(os.path.realpath(os.path.expanduser(polyctf_home))))
+    if resolved in exact_only or any(_under(base) for base in tree_blocked):
+        raise PolyCTFSecurityError(f"Dangerous bind mount blocked: {src_raw!r}")
 
 
 def _version_sort_key(text: str) -> list[tuple[int, int | str]]:

@@ -38,6 +38,14 @@ python3 -m polyctf verify oneshot-ledgermind
 python3 -m polyctf web --port 8787
 ```
 
+## Web UI Multi-Tela, Academia "Sun Tzu" e Operador HQ
+
+A Web UI (`polyctf web`) navega por hash router: `#menu`, `#select/campaign`, `#select/oneshot`, `#lobby/<trilha>`, `#op/<trilha>/<so>/<nivel>`, `#academy`, `#prologue`, `#almanac` e `#options`. Dicas só aparecem sob demanda na tela de operação. A Academia traz 5 diagramas SVG interativos e a Jornada 0 (terminal simulado) antecede o oneshot `oneshot-ledgermind`.
+
+O **Operador HQ** é 100% opcional: com Ollama em loopback, `POLYCTF_HQ_URL` (padrão `http://127.0.0.1:11434`) e `POLYCTF_HQ_MODEL` (padrão `gemma4:e4b`), `GET /api/hq/status` e `POST /api/hq/ask` respondem usando apenas sumário, briefing, dossiê e almanaque, com flags sempre redigidas. Offline, a UI exibe "HQ Offline (opcional)" sem afetar o jogo.
+
+`POST /api/tracks/<id>/verify` na Web UI só executa trilhas embutidas; a CLI (`polyctf verify`) permanece livre.
+
 ## Documentação
 
 - [Contrato de Autoria (`docs/AUTHORING.md`)](docs/AUTHORING.md)

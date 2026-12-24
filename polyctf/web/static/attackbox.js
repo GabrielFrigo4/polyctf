@@ -23,7 +23,8 @@
 			`Status: ${lastAttackBox.status}`,
 		];
 		if (lastAttackBox.ssh_command) lines.push(`SSH: ${lastAttackBox.ssh_command}`);
-		if (lastAttackBox.console_command) lines.push(`Console: ${lastAttackBox.console_command}`);
+		if (lastAttackBox.console_command)
+			lines.push(`Console: ${lastAttackBox.console_command}`);
 		details.textContent = lines.join("\n");
 	}
 
@@ -48,10 +49,22 @@
 		const copyBtn = document.getElementById("ab-copy-ssh");
 
 		osSelect.replaceChildren();
-		(osOptions || ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]).forEach((id) => {
+		(
+			osOptions || [
+				"debian",
+				"devuan",
+				"rocky",
+				"alpine",
+				"freebsd",
+				"openbsd",
+				"netbsd",
+				"omnios",
+			]
+		).forEach((id) => {
 			osSelect.appendChild(el("option", { value: id }, id));
 		});
 
+		if (!panel || !toggleBtn) return;
 		toggleBtn.addEventListener("click", () => {
 			panel.hidden = !panel.hidden;
 			if (!panel.hidden) refreshAttackBox();
@@ -95,5 +108,18 @@
 		});
 	}
 
-	window.PolyAttackBox = { initAttackBox, renderAttackBoxStatus, refreshAttackBox };
+	/** Show or hide the topbar toggle; hides the drawer when not shown. */
+	function setToggleVisible(visible) {
+		const toggleBtn = document.getElementById("attackbox-toggle");
+		const panel = document.getElementById("attackbox-panel");
+		if (toggleBtn) toggleBtn.hidden = !visible;
+		if (panel && !visible) panel.hidden = true;
+	}
+
+	window.PolyAttackBox = {
+		setToggleVisible,
+		initAttackBox,
+		renderAttackBoxStatus,
+		refreshAttackBox,
+	};
 })();

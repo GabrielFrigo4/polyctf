@@ -70,31 +70,52 @@
 		}
 	}
 
+	/** Copy text to the clipboard; resolves true on success. */
 	async function copyText(text) {
-		if (!text) return false;
-		if (navigator.clipboard && navigator.clipboard.writeText) {
-			try {
-				await navigator.clipboard.writeText(text);
-				return true;
-			} catch (_) {
-				// fallback below
-			}
-		}
-		const ta = document.createElement("textarea");
-		ta.value = text;
-		ta.style.position = "fixed";
-		ta.style.left = "-9999px";
-		document.body.appendChild(ta);
-		ta.select();
-		let ok = false;
+		if (!text || !navigator.clipboard || !navigator.clipboard.writeText) return false;
 		try {
-			ok = document.execCommand("copy");
+			await navigator.clipboard.writeText(text);
+			return true;
 		} catch (_) {
-			ok = false;
+			return false;
 		}
-		document.body.removeChild(ta);
-		return ok;
 	}
 
-	window.PolyAPI = { el, showError, apiGet, apiPost, isSafeLoopbackUrl, copyText };
+	/** Replace the children of a node and return it. */
+	function mount(node, ...kids) {
+		node.replaceChildren(...kids.filter(Boolean));
+		return node;
+	}
+
+	/** Build an element with children appended. */
+	function box(tag, attrs, ...kids) {
+		const node = el(tag, attrs);
+		kids.filter(Boolean).forEach((k) =>
+			node.appendChild(typeof k === "string" ? document.createTextNode(k) : k),
+		);
+		return node;
+	}
+
+	/** Build a button wired to a click handler. */
+	function button(label, cls, onClick, attrs) {
+		const b = el(
+			"button",
+			Object.assign({ type: "button", class: `btn ${cls || ""}`.trim() }, attrs),
+			label,
+		);
+		if (onClick) b.addEventListener("click", onClick);
+		return b;
+	}
+
+	window.PolyAPI = {
+		el,
+		showError,
+		apiGet,
+		apiPost,
+		isSafeLoopbackUrl,
+		copyText,
+		mount,
+		box,
+		button,
+	};
 })();

@@ -152,6 +152,61 @@ class TestStateAndHypervisor(unittest.TestCase):
         for tool in ("bhyve", "bastille", "lxc", "fbc"):
             self.assertTrue(info["runtimes"][tool], tool)
 
+    def test_ensure_unix_socket_dir_applies_0700(self) -> None:
+        """The socket parent directory is created owner-only on POSIX."""
+        with tempfile.TemporaryDirectory() as tmp:
+            sock = Path(tmp) / "nested" / "a.sock"
+            hypervisor.ensure_unix_socket_dir(sock)
+            self.assertTrue(sock.parent.is_dir())
+            if os.name == "posix":
+                self.assertEqual(sock.parent.stat().st_mode & 0o777, 0o700)
+
+    def test_build_qemu_cmd_creates_socket_dir_only_when_live_on_posix(self) -> None:
+        """ensure_unix_socket_dir is skipped for dry-run and on Windows."""
+        with tempfile.TemporaryDirectory() as tmp:
+            rt = Path(tmp)
+            spec = hypervisor.VmLaunchSpec(
+                track_id="pilot-01",
+                os_id="debian",
+                overlay_path=rt / "o.qcow2",
+                seed_path=rt / "s.iso",
+                runtime_dir=rt,
+                port_forwards={22: 22022},
+            )
+            with mock.patch.object(hypervisor, "ensure_unix_socket_dir") as ensure:
+                hypervisor.build_qemu_cmd(spec, dry_run=True)
+                ensure.assert_not_called()
+                with mock.patch.object(hypervisor, "_is_windows", return_value=True):
+                    hypervisor.build_qemu_cmd(spec, dry_run=False)
+                ensure.assert_not_called()
+                with mock.patch.object(hypervisor, "_is_windows", return_value=False):
+                    hypervisor.build_qemu_cmd(spec, dry_run=False)
+                self.assertEqual(ensure.call_count, 2)
+
+    def test_engine_socket_parity_with_hypervisor_and_windows_tcp(self) -> None:
+        """Engine records the QEMU Unix sockets on POSIX and TCP endpoints without socat on Windows."""
+        from polyctf.core import engine as engine_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            eng = engine_mod.PolyCTFEngine(data_dir=Path(tmp))
+            with mock.patch.object(engine_mod, "_is_windows", return_value=False):
+                res = eng.up_vm("pilot-01", "debian", dry_run=True)
+            cmd = res["qemu_cmd"]
+            serial_val = cmd[cmd.index("-serial") + 1]
+            monitor_val = cmd[cmd.index("-monitor") + 1]
+            self.assertEqual(serial_val, f"unix:{res['serial_sock']},server,nowait")
+            self.assertEqual(monitor_val, f"unix:{res['monitor_sock']},server,nowait")
+            self.assertIn(f"UNIX-CONNECT:{res['serial_sock']}", res["console_command"])
+            with (
+                mock.patch.object(engine_mod, "_is_windows", return_value=True),
+                mock.patch.object(hypervisor, "_is_windows", return_value=True),
+            ):
+                win = eng.up_vm("pilot-01", "debian", dry_run=True)
+            self.assertRegex(win["serial_sock"], r"^127\.0\.0\.1:\d+$")
+            self.assertRegex(win["monitor_sock"], r"^127\.0\.0\.1:\d+$")
+            self.assertNotIn("socat", win["console_command"])
+            self.assertNotIn("UNIX-CONNECT", win["console_command"])
+
 
 if __name__ == "__main__":
     unittest.main()

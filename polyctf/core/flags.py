@@ -103,9 +103,10 @@ def generate_track_flags(
     os_id: str,
     levels: list[int],
     secret: bytes,
+    prefix: str | None = None,
 ) -> dict[int, str]:
     """Generate a mapping of level number to dynamic flag for a track and OS."""
     return {
-        validate_level(lvl): derive_flag(track_id, os_id, lvl, secret)
+        validate_level(lvl): derive_flag(track_id, os_id, lvl, secret, prefix=prefix)
         for lvl in levels
     }

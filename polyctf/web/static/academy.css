@@ -1,0 +1,296 @@
+.academy {
+	max-width: 1320px;
+	margin: 16px auto;
+	padding: 0 16px;
+}
+
+.ac-head h2 {
+	margin: 0 0 4px;
+}
+
+.ac-lead {
+	margin: 0 0 8px;
+	color: var(--muted);
+}
+
+.ac-cta,
+.pr-cta {
+	display: inline-block;
+	padding: 8px 14px;
+	border-radius: 8px;
+	border: 1px solid var(--accent);
+	background: transparent;
+	color: var(--accent);
+	font: inherit;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.ac-cta:hover,
+.pr-cta:hover,
+.ac-cta:focus-visible,
+.pr-cta:focus-visible {
+	background: var(--accent);
+	color: var(--bg);
+}
+
+.ac-tabs,
+.ac-variants {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 14px 0 8px;
+}
+
+.ac-tab,
+.ac-chip {
+	padding: 7px 12px;
+	border-radius: 999px;
+	border: 1px solid var(--border);
+	background: var(--panel);
+	color: var(--text);
+	font: inherit;
+	font-size: 0.88rem;
+	cursor: pointer;
+}
+
+.ac-tab.is-active,
+.ac-chip.is-active {
+	border-color: var(--accent);
+	color: var(--accent);
+	background: var(--panel-alt);
+}
+
+.ac-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 280px;
+	gap: 16px;
+	align-items: start;
+}
+
+.ac-stage,
+.ac-panel {
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	padding: 12px;
+}
+
+.ac-panel {
+	position: sticky;
+	top: 12px;
+}
+
+.ac-panel-title {
+	margin: 0;
+	color: var(--accent);
+}
+
+.ac-panel-sub {
+	margin: 2px 0 8px;
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+
+.ac-panel-body {
+	margin: 0;
+	font-size: 0.92rem;
+}
+
+.ac-svg {
+	width: 100%;
+	height: auto;
+	display: block;
+}
+
+.ac-node {
+	cursor: pointer;
+	outline: none;
+}
+
+.ac-node rect {
+	fill: var(--panel-alt);
+	stroke: var(--border);
+	stroke-width: 1.5;
+}
+
+.ac-node.hd rect {
+	stroke: var(--accent);
+}
+
+.ac-node.net rect {
+	stroke: var(--ok);
+}
+
+.ac-node.real rect {
+	stroke: var(--warn);
+	stroke-width: 2;
+}
+
+.ac-node.ghost rect {
+	stroke-dasharray: 6 4;
+	opacity: 0.8;
+}
+
+.ac-node:hover rect,
+.ac-node:focus-visible rect,
+.ac-node.is-active rect {
+	stroke: var(--warn);
+	stroke-width: 3;
+}
+
+.ac-label {
+	fill: var(--text);
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.ac-sub {
+	fill: var(--muted);
+	font-size: 10.5px;
+}
+
+.ac-edge {
+	stroke: var(--muted);
+	stroke-width: 1.5;
+	fill: none;
+}
+
+.ac-dashed {
+	stroke-dasharray: 5 4;
+}
+
+.ac-arrow {
+	fill: var(--muted);
+}
+
+.ac-band {
+	fill: none;
+	stroke: var(--border);
+	stroke-dasharray: 3 5;
+}
+
+.ac-band-label {
+	fill: var(--muted);
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.pr-wrap {
+	max-width: 900px;
+	margin: 16px auto;
+	padding: 0 16px;
+}
+
+.pr-progress {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 10px 0;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+
+.pr-pip {
+	width: 28px;
+	height: 8px;
+	border-radius: 4px;
+	background: var(--border);
+}
+
+.pr-pip.is-done {
+	background: var(--ok);
+}
+
+.pr-pip.is-current {
+	background: var(--accent);
+}
+
+.pr-goal {
+	margin: 0 0 8px;
+	padding: 8px 12px;
+	border-left: 3px solid var(--accent);
+	background: var(--panel-alt);
+	border-radius: 4px;
+}
+
+.pr-term {
+	height: 340px;
+	overflow-y: auto;
+	padding: 12px;
+	background: #05080d;
+	color: #d6e2f0;
+	border: 1px solid var(--border);
+	border-radius: 8px 8px 0 0;
+	font-family: var(--mono);
+	font-size: 0.86rem;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.pr-line {
+	margin: 0;
+}
+
+.pr-cmd {
+	color: var(--accent);
+}
+
+.pr-err {
+	color: var(--danger);
+}
+
+.pr-ok {
+	color: var(--ok);
+}
+
+.pr-sys {
+	color: var(--warn);
+}
+
+.pr-form {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 8px 12px;
+	background: #05080d;
+	border: 1px solid var(--border);
+	border-top: 0;
+	border-radius: 0 0 8px 8px;
+}
+
+.pr-prompt {
+	font-family: var(--mono);
+	color: var(--ok);
+}
+
+.pr-input {
+	flex: 1;
+	background: transparent;
+	border: 0;
+	outline: 1px solid var(--border);
+	color: #d6e2f0;
+	font: 0.9rem var(--mono);
+	padding: 6px;
+	border-radius: 4px;
+}
+
+.pr-input:focus {
+	outline-color: var(--accent);
+}
+
+.pr-cta {
+	margin-top: 12px;
+}
+
+@media (max-width: 900px) {
+	.ac-layout {
+		grid-template-columns: 1fr;
+	}
+
+	.ac-panel {
+		position: static;
+	}
+}

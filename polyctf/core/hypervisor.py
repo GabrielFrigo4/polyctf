@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from polyctf._compat import copy_file
 from polyctf.core.catalog import CONTAINER_PROFILES, normalize_os_id
 from polyctf.core.cloudinit import detect_iso_tool
 from polyctf.core.containers import detect_container_host, probe_container_runtimes
@@ -90,6 +91,16 @@ def _validate_unix_sock_path(path: Path) -> str:
             f"Unix socket path exceeds safe sun_path limit (<100 bytes): {raw!r}"
         )
     return _escape_qemu_opt(raw)
+
+
+def ensure_unix_socket_dir(sock_path: Path) -> None:
+    """Create the parent directory of a Unix socket with owner-only (0700) permissions."""
+    parent = Path(sock_path).parent
+    try:
+        parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(parent, 0o700)
+    except OSError:
+        pass
 
 
 def resolve_unix_socket_path(runtime_dir: Path, vm_name: str, kind: str) -> Path:
@@ -337,8 +348,13 @@ def build_qemu_cmd(
         serial_arg = f"tcp:127.0.0.1:{ctrl_ports[1]},server=on,wait=off"
         monitor_arg = f"tcp:127.0.0.1:{ctrl_ports[2]},server=on,wait=off"
     else:
-        serial_sock = _validate_unix_sock_path(resolve_unix_socket_path(spec.runtime_dir, vm_name, "serial"))
-        monitor_sock = _validate_unix_sock_path(resolve_unix_socket_path(spec.runtime_dir, vm_name, "monitor"))
+        serial_path = resolve_unix_socket_path(spec.runtime_dir, vm_name, "serial")
+        monitor_path = resolve_unix_socket_path(spec.runtime_dir, vm_name, "monitor")
+        serial_sock = _validate_unix_sock_path(serial_path)
+        monitor_sock = _validate_unix_sock_path(monitor_path)
+        if not dry_run:
+            ensure_unix_socket_dir(serial_path)
+            ensure_unix_socket_dir(monitor_path)
         serial_arg = f"unix:{serial_sock},server,nowait"
         monitor_arg = f"unix:{monitor_sock},server,nowait"
     pid_file = str(spec.runtime_dir / f"{vm_name}.pid")
@@ -392,7 +408,7 @@ def build_qemu_cmd(
                 vars_copy = spec.runtime_dir / f"{vm_name}.ovmf_vars.fd"
                 if not dry_run and not vars_copy.exists():
                     spec.runtime_dir.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(ovmf_vars, vars_copy)
+                    copy_file(ovmf_vars, vars_copy)
                 cmd.extend(["-drive", f"if=pflash,format=raw,file={_escape_qemu_opt(str(vars_copy))}"])
     return cmd
 

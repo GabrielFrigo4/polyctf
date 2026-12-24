@@ -10,7 +10,7 @@
 
 - Catálogo dos 7 SOs alvo, AttackBox isolada e comparador de mitigações.
 - Perfis de containers para Linux (`incus`), FreeBSD (`jail`) e illumos (`zone`).
-- Matriz de 14 trilhas declarativas e suíte de testes antifrágeis.
+- Matriz de 15 trilhas declarativas e suíte de testes antifrágeis.
 
 ## Fase 3 — Blueprint v2: Pilares, Modos e Agentes (`v0.3.0`) — Concluído
 

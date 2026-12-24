@@ -151,6 +151,17 @@ class TestSecurityAndTracks(unittest.TestCase):
             digest,
         )
 
+    def test_import_track_pack_git_clone_is_bounded_by_timeout(self) -> None:
+        """Git subprocesses in import_track_pack receive the timeout argument."""
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch("polyctf.core.tracks.subprocess.run", side_effect=OSError("stop")) as run:
+                with self.assertRaises(Exception):
+                    import_track_pack("https://github.com/example/track-pack.git", Path(tmp), timeout=7)
+            self.assertTrue(run.called)
+            self.assertEqual(run.call_args.kwargs.get("timeout"), 7)
+
 
 if __name__ == "__main__":
     unittest.main()

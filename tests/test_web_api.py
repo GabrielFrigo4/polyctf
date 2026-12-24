@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import http.client
 import json
+import shutil
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from polyctf.core import hq_operator
 from polyctf.core.engine import PolyCTFEngine
 from polyctf.core.flags import derive_flag
 from polyctf.core.security import PolyCTFSecurityError
-from polyctf.web.server import create_web_server
+from polyctf.core.tracks import builtin_tracks_dir
+from polyctf.web.server import STATIC_FILES, create_web_server
 
 
 class TestWebAPI(unittest.TestCase):
@@ -137,6 +141,92 @@ class TestWebAPI(unittest.TestCase):
         sub_data = json.loads(sub_raw)
         self.assertTrue(sub_data["valid"])
         self.assertEqual(sub_data["total_score"], 100)
+
+    def test_all_static_files_served_with_strict_csp_and_no_unsafe_sinks(self) -> None:
+        """Every registered asset returns 200, strict CSP, and contains no forbidden constructs."""
+        forbidden = (b"innerHTML", b"outerHTML", b"insertAdjacentHTML", b"document.write", b"eval(", b"new Function")
+        for name in sorted(STATIC_FILES):
+            status, hdrs, body = self._request("GET", f"/{name}")
+            self.assertEqual(status, 200, name)
+            csp = hdrs.get("content-security-policy", "")
+            self.assertIn("script-src 'self'", csp)
+            self.assertIn("style-src 'self'", csp)
+            self.assertIn("connect-src 'self'", csp)
+            for token in forbidden:
+                self.assertNotIn(token, body, f"{name} contains {token!r}")
+            if name.endswith((".js", ".html")):
+                self.assertNotIn(b"onclick=", body, name)
+                self.assertNotIn(b'style="', body, name)
+            if name.endswith(".js"):
+                self.assertLessEqual(body.count(b"\n"), 240, f"{name} too large")
+        _, _, index = self._request("GET", "/")
+        self.assertNotIn(b"hints-box", index)
+        self.assertNotIn(b"<script>", index)
+
+    def test_oneshot_dossier_almanac_and_leaks_endpoints(self) -> None:
+        """Oneshot filter, dossier, almanac volume, and leak download endpoints respond."""
+        status, _, raw = self._request("GET", "/api/tracks?mode=oneshot")
+        self.assertEqual(status, 200)
+        ids = [t["id"] for t in json.loads(raw)["tracks"]]
+        self.assertIn("oneshot-ledgermind", ids)
+        self.assertNotIn("pilot-01", ids)
+        self.assertEqual(self._request("GET", "/api/dossier/oneshot-ledgermind")[0], 200)
+        self.assertEqual(self._request("GET", "/api/almanac/pilot-01")[0], 200)
+        self.assertEqual(self._request("GET", "/api/almanac/oneshot-ledgermind?volume=none-x")[0] in (200, 400, 404), True)
+        track = self.engine.get_track("oneshot-ledgermind")
+        leaks = sorted(p.name for p in (track.root_dir / "leaks").iterdir() if p.is_file())
+        self.assertTrue(leaks)
+        status, hdrs, _ = self._request("GET", f"/api/leaks/oneshot-ledgermind/{leaks[0]}")
+        self.assertEqual(status, 200)
+        self.assertIn("attachment", hdrs.get("content-disposition", ""))
+
+    def test_verify_allowlist_forbids_imported_tracks(self) -> None:
+        """Verify returns 200 for built-in tracks and 403 for tracks outside the built-in tree."""
+        ok_status, _, _ = self._request(
+            "POST", "/api/tracks/pilot-01/verify", body={}, headers={"X-PolyCTF-Request": "1"}
+        )
+        self.assertEqual(ok_status, 200)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "imp-01"
+            shutil.copytree(builtin_tracks_dir() / "pilot-01", src)
+            toml = src / "track.toml"
+            toml.write_text(toml.read_text(encoding="utf-8").replace('"pilot-01"', '"imp-01"'), encoding="utf-8")
+            eng = PolyCTFEngine(data_dir=Path(tmp) / "data", extra_track_dirs=[Path(tmp)])
+            srv = create_web_server(engine=eng, port=0)
+            thread = threading.Thread(target=srv.serve_forever, daemon=True)
+            thread.start()
+            try:
+                conn = http.client.HTTPConnection("127.0.0.1", srv.bound_port, timeout=10)
+                conn.request(
+                    "POST", "/api/tracks/imp-01/verify", body=b"{}", headers={"X-PolyCTF-Request": "1"}
+                )
+                resp = conn.getresponse()
+                resp.read()
+                conn.close()
+                self.assertEqual(resp.status, 403)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                thread.join(timeout=2)
+
+    def test_hq_status_and_ask_proxy(self) -> None:
+        """HQ endpoints degrade gracefully offline and enforce CSRF on ask."""
+        hq_operator.reset_cache()
+        with mock.patch.object(hq_operator, "_http_json", side_effect=OSError("down")):
+            status, _, raw = self._request("GET", "/api/hq/status")
+            self.assertEqual(status, 200)
+            self.assertFalse(json.loads(raw)["available"])
+            no_csrf, _, _ = self._request("POST", "/api/hq/ask", body={"track_id": "pilot-01", "question": "x"})
+            self.assertEqual(no_csrf, 403)
+            ok, _, raw = self._request(
+                "POST",
+                "/api/hq/ask",
+                body={"track_id": "pilot-01", "question": "dica?"},
+                headers={"X-PolyCTF-Request": "1"},
+            )
+        self.assertEqual(ok, 200)
+        self.assertFalse(json.loads(raw)["ok"])
+        hq_operator.reset_cache()
 
 
 if __name__ == "__main__":

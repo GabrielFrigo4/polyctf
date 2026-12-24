@@ -9,12 +9,42 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from polyctf.core import hq_operator
 from polyctf.core.engine import PolyCTFEngine
 from polyctf.core.images import load_image_catalog
 from polyctf.core.security import PolyCTFSecurityError, ensure_loopback_host, validate_port
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-STATIC_FILES = frozenset({"index.html", "app.css", "api.js", "attackbox.js", "app.js"})
+STATIC_FILES = frozenset(
+    {
+        "index.html",
+        "app.css",
+        "screens.css",
+        "academy.css",
+        "api.js",
+        "store.js",
+        "router.js",
+        "attackbox.js",
+        "academy_data_core.js",
+        "academy_data_m1.js",
+        "academy_data_m2.js",
+        "academy_data_m3.js",
+        "academy_data_m4.js",
+        "academy_data_m5.js",
+        "academy_svg.js",
+        "academy.js",
+        "prologue_data.js",
+        "prologue_fsm.js",
+        "prologue.js",
+        "ui_menu.js",
+        "ui_select.js",
+        "ui_lobby.js",
+        "ui_ops_intel.js",
+        "ui_ops_hq.js",
+        "ui_ops.js",
+        "app.js",
+    }
+)
 MAX_BODY_BYTES = 65536
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -214,6 +244,9 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
             if path == "/api/attackbox/status":
                 self._send_json(HTTPStatus.OK, self.server.engine.attackbox_status())
                 return
+            if path == "/api/hq/status":
+                self._send_json(HTTPStatus.OK, hq_operator.hq_status())
+                return
             if path == "/api/state":
                 self._send_json(HTTPStatus.OK, self.server.engine.state_snapshot())
                 return
@@ -277,7 +310,23 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                 return
             if path.startswith("/api/tracks/") and path.endswith("/verify"):
                 track_id = path[len("/api/tracks/") : -len("/verify")].strip("/")
-                self._send_json(HTTPStatus.OK, self.server.engine.verify_track(track_id))
+                try:
+                    result = self.server.engine.verify_track(track_id, builtin_only=True)
+                except PolyCTFSecurityError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                    return
+                self._send_json(HTTPStatus.OK, result)
+                return
+            if path == "/api/hq/ask":
+                level = body.get("level")
+                res = hq_operator.hq_ask(
+                    self.server.engine,
+                    track_id=str(body.get("track_id", "")),
+                    question=str(body.get("question", "")),
+                    os_id=str(body["os_id"]) if body.get("os_id") else None,
+                    level=int(level) if level is not None else None,
+                )
+                self._send_json(HTTPStatus.OK, res)
                 return
             if path in ("/api/flags/submit", "/api/flag/submit"):
                 res = self.server.engine.submit_flag(

@@ -357,8 +357,11 @@ def discover_tracks(extra_dirs: list[Path] | None = None) -> dict[str, TrackSpec
     return found
 
 
-def import_track_pack(source: str, dest_root: Path) -> TrackSpec:
-    """Safely import a Track Pack from a local directory or hardened Git URL."""
+def import_track_pack(source: str, dest_root: Path, timeout: int = 120) -> TrackSpec:
+    """Safely import a Track Pack from a local directory or hardened Git URL.
+
+    Git subprocesses are bounded by ``timeout`` seconds.
+    """
     kind, normalized = validate_git_source(source)
     dest_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="polyctf-import-") as tmp:
@@ -381,7 +384,7 @@ def import_track_pack(source: str, dest_root: Path) -> TrackSpec:
                 normalized,
                 str(stage),
             ]
-            subprocess.run(cmd, check=True, env=env, capture_output=True, text=True)
+            subprocess.run(cmd, check=True, env=env, capture_output=True, text=True, timeout=timeout)
         spec = load_track(stage)
         target = ensure_within(dest_root, Path(spec.track_id))
         if target.exists():

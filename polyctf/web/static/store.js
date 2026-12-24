@@ -1,0 +1,117 @@
+(() => {
+	"use strict";
+
+	const { apiGet } = window.PolyAPI;
+	const LAST_OP_KEY = "polyctf-last-op";
+	const THEME_KEY = "polyctf-theme";
+
+	const cache = {
+		tracks: {},
+		osCatalog: {},
+		runtime: { score: 0, solves: [], instances: [], attackbox: null },
+	};
+
+	/** Fetch tracks for a mode ("campaign" => non-oneshot) and memoize them. */
+	async function loadTracks(mode) {
+		const key = mode || "all";
+		const path = mode === "oneshot" ? "/api/tracks?mode=oneshot" : "/api/tracks";
+		const data = await apiGet(path);
+		let list = data.tracks || [];
+		if (mode === "campaign") list = list.filter((t) => t.mode !== "oneshot");
+		cache.osCatalog = Object.assign(cache.osCatalog, data.os_catalog || {});
+		cache.tracks[key] = list;
+		list.forEach((t) => {
+			cache.tracks[t.id] = t;
+		});
+		return list;
+	}
+
+	/** Resolve a single track by id, using cache then the API. */
+	async function getTrack(id) {
+		if (cache.tracks[id] && cache.tracks[id].levels) return cache.tracks[id];
+		const track = await apiGet(`/api/tracks/${encodeURIComponent(id)}`);
+		cache.tracks[id] = track;
+		return track;
+	}
+
+	/** Refresh score, solves, instances and AttackBox from /api/state. */
+	async function refreshRuntime() {
+		cache.runtime = await apiGet("/api/state");
+		return cache.runtime;
+	}
+
+	function isSolved(trackId, osId, level) {
+		return cache.runtime.solves.some(
+			(s) => s.track_id === trackId && s.os_id === osId && s.level === level,
+		);
+	}
+
+	/** Progress as solved/total (track level x supported OS pairs counted per distinct level). */
+	function progress(track) {
+		const levels = (track.levels || []).map((l) => l.number);
+		const solved = levels.filter((n) =>
+			cache.runtime.solves.some((s) => s.track_id === track.id && s.level === n),
+		);
+		return { done: solved.length, total: levels.length };
+	}
+
+	function setLastOp(trackId, osId, level) {
+		try {
+			localStorage.setItem(LAST_OP_KEY, JSON.stringify({ trackId, osId, level }));
+		} catch (_) {
+			return;
+		}
+	}
+
+	function getLastOp() {
+		try {
+			const raw = JSON.parse(localStorage.getItem(LAST_OP_KEY) || "null");
+			return raw && raw.trackId && raw.osId && raw.level ? raw : null;
+		} catch (_) {
+			return null;
+		}
+	}
+
+	function clearLastOp() {
+		localStorage.removeItem(LAST_OP_KEY);
+	}
+
+	/** Hash of the operation to resume: last-op key or the first active instance. */
+	function resumeHash() {
+		const last = getLastOp();
+		if (last) return `#op/${last.trackId}/${last.osId}/${last.level}`;
+		const inst = (cache.runtime.instances || []).find(
+			(i) => i.status === "running" || i.status === "starting",
+		);
+		return inst ? `#op/${inst.track_id}/${inst.os_id}/1` : null;
+	}
+
+	function applyTheme() {
+		document.documentElement.setAttribute(
+			"data-theme",
+			localStorage.getItem(THEME_KEY) || "dark",
+		);
+	}
+
+	function toggleTheme() {
+		const next =
+			document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+		localStorage.setItem(THEME_KEY, next);
+		applyTheme();
+	}
+
+	window.PolyStore = {
+		cache,
+		loadTracks,
+		getTrack,
+		refreshRuntime,
+		isSolved,
+		progress,
+		setLastOp,
+		getLastOp,
+		clearLastOp,
+		resumeHash,
+		applyTheme,
+		toggleTheme,
+	};
+})();
