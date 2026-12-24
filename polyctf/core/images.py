@@ -18,10 +18,19 @@ from typing import Any
 from urllib.parse import urlparse
 
 from polyctf.core.catalog import ALLOWED_IMAGE_HOSTS, normalize_os_id
-from polyctf.core.security import PolyCTFSecurityError, ensure_within, validate_https_url
+from polyctf.core.security import (
+    PolyCTFSecurityError,
+    ensure_within,
+    validate_hex_digest,
+    validate_https_url,
+)
 
 HEX_RE = re.compile(r"^[0-9a-f]+$")
 SAFE_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,160}$")
+DEVUAN_MIRRORS: tuple[str, ...] = (
+    "https://deb.devuan.org/merged",
+    "https://pkgmaster.devuan.org/merged",
+)
 
 
 @dataclass(frozen=True)
@@ -190,21 +199,33 @@ class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(
         self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str
     ) -> Any:
-        safe_url = validate_https_url(newurl)
-        if self._allowed_hosts is not None:
-            host = (urlparse(safe_url).hostname or "").lower()
-            if host not in self._allowed_hosts:
-                raise PolyCTFSecurityError(
-                    f"Redirect host {host!r} outside allowlist"
-                )
+        safe_url = validate_https_url(newurl, allowed_hosts=self._allowed_hosts)
         return super().redirect_request(req, fp, code, msg, headers, safe_url)
 
 
 def _default_fetcher(url: str, allowed_hosts: frozenset[str] | None = None) -> str:
-    safe_url = validate_https_url(url)
+    safe_url = validate_https_url(url, allowed_hosts=allowed_hosts)
     opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler(allowed_hosts))
     with opener.open(safe_url, timeout=15) as resp:
         return resp.read().decode("utf-8", errors="replace")
+
+
+def resolve_devuan_mirror(
+    fetcher: Callable[[str], str] | None = None,
+) -> str:
+    """Return the first reachable HTTPS Devuan mirror from ``DEVUAN_MIRRORS``."""
+    allowed = ALLOWED_IMAGE_HOSTS.get("devuan")
+    probe = fetcher or (lambda u: _default_fetcher(u, allowed))
+    last_err: Exception | None = None
+    for base_url in DEVUAN_MIRRORS:
+        safe_base = validate_https_url(base_url, allowed_hosts=allowed)
+        release_url = validate_https_url(f"{safe_base}/dists/stable/Release", allowed_hosts=allowed)
+        try:
+            probe(release_url)
+            return safe_base
+        except (OSError, ValueError) as exc:
+            last_err = exc
+    raise ValueError(f"All Devuan mirrors failed: {last_err}")
 
 
 def resolve_latest_image(
@@ -452,10 +473,8 @@ def download_verified_https(
     allowed_hosts: frozenset[str] | None = None,
 ) -> Path:
     """Download an HTTPS artifact with size cap, constant-time digest check, and atomic rename."""
-    safe_url = validate_https_url(url)
-    expected = expected_hash.strip().lower()
-    if not HEX_RE.fullmatch(expected):
-        raise PolyCTFSecurityError("Expected checksum must be lowercase hexadecimal")
+    safe_url = validate_https_url(url, allowed_hosts=allowed_hosts)
+    expected = validate_hex_digest(expected_hash, algo)
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_suffix(dest.suffix + ".part")
     opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler(allowed_hosts))

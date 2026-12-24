@@ -19,6 +19,7 @@ from polyctf.core.security import (
     validate_identifier,
     validate_level,
     validate_port,
+    validate_safe_filename,
 )
 
 PILOT_OS_IDS = frozenset({"debian", "freebsd", "openbsd"})
@@ -418,8 +419,8 @@ def read_track_almanac(track: TrackSpec, volume: str | None = None) -> tuple[str
 
 def read_track_leak(track: TrackSpec, filename: str) -> bytes:
     """Safely read a leaked artifact file from track.root_dir/leaks/."""
-    clean_name = Path(filename).name
-    if clean_name != filename or clean_name not in track.leak_files:
+    clean_name = validate_safe_filename(filename)
+    if clean_name not in track.leak_files:
         raise FileNotFoundError(f"Leak artifact not found: {filename}")
     target = ensure_within(track.root_dir, Path("leaks") / clean_name)
     return target.read_bytes()
