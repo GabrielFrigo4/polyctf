@@ -47,7 +47,7 @@ class TestAttackBoxNet(unittest.TestCase):
                 arena_role="server",
                 arena_mode="unix",
             )
-            with patch("polyctf.core.hypervisor.os.name", "posix"):
+            with patch("polyctf.core.hypervisor._is_windows", return_value=False):
                 unix_joined = " ".join(build_qemu_cmd(unix_spec))
             self.assertIn("id=net1", unix_joined)
             self.assertIn("addr.type=unix", unix_joined)
@@ -72,7 +72,7 @@ class TestAttackBoxNet(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             runtime = Path(tmp)
             long_sock = Path("/" + "a" * 102 + ".sock")
-            with patch("polyctf.core.hypervisor.os.name", "posix"), self.assertRaises(PolyCTFSecurityError):
+            with patch("polyctf.core.hypervisor._is_windows", return_value=False), self.assertRaises(PolyCTFSecurityError):
                 build_qemu_cmd(
                     VmLaunchSpec(
                         track_id="pilot-01",

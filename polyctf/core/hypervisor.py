@@ -74,6 +74,11 @@ class VmLaunchSpec:
     arena_mode: str = "unix"
 
 
+def _is_windows() -> bool:
+    """Return True when running on Windows."""
+    return os.name == "nt"
+
+
 def _escape_qemu_opt(value: str) -> str:
     return escape_qemu_opt(value)
 
@@ -267,7 +272,7 @@ def _append_arena_netdev(cmd: list[str], spec: VmLaunchSpec, track: str, os_id: 
     is_server = role in ("target", "server", "listen")
     mode = spec.arena_mode.strip().lower()
     if mode == "unix" and spec.arena_socket is not None:
-        if os.name == "nt":
+        if _is_windows():
             arena_port = spec.arena_port or allocate_loopback_ports([1])[1]
             port = validate_port(arena_port, "arena_port")
             endpoint = f"listen=127.0.0.1:{port}" if is_server else f"connect=127.0.0.1:{port}"
@@ -327,7 +332,7 @@ def build_qemu_cmd(
         h_port = validate_port(host_port, "host_port")
         netdev_parts.append(f"hostfwd=tcp:{host}:{h_port}-:{g_port}")
 
-    if os.name == "nt":
+    if _is_windows():
         ctrl_ports = allocate_loopback_ports([1, 2])
         serial_arg = f"tcp:127.0.0.1:{ctrl_ports[1]},server=on,wait=off"
         monitor_arg = f"tcp:127.0.0.1:{ctrl_ports[2]},server=on,wait=off"
