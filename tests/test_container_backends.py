@@ -82,7 +82,8 @@ class TestContainerBackends(unittest.TestCase):
         self.assertIn("ip-type=exclusive", " ".join(zone_cmd))
 
         self.assertEqual(stop_container_cmd("incus", "polyctf-incus"), ["incus", "stop", "polyctf-incus"])
-        self.assertEqual(stop_container_cmd("jail", "polyctf-jail"), ["jail", "-r", "polyctf-jail"])
+        with patch("polyctf.core.containers.shutil.which", return_value=None):
+            self.assertEqual(stop_container_cmd("jail", "polyctf-jail"), ["jail", "-r", "polyctf-jail"])
         self.assertEqual(stop_container_cmd("zone", "polyctf-zone"), ["zoneadm", "-z", "polyctf-zone", "halt"])
 
     def test_dangerous_bind_mounts_are_blocked(self) -> None:

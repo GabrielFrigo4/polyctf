@@ -283,7 +283,7 @@ def stop_container_cmd(runtime: str, name: str) -> list[str]:
     if rt == "incus":
         return ["incus", "stop", clean_name]
     if rt in ("jail", "bastille"):
-        if shutil.which("lxc"):
+        if detect_container_host() == "freebsd" and shutil.which("lxc"):
             return ["lxc", "destroy", clean_name, "--force"]
         return ["jail", "-r", clean_name]
     if rt in ("zone", "lxzone", "zadm"):
