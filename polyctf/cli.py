@@ -183,13 +183,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 from polyctf.core.containers import detect_container_host
 
                 def_mode, def_os = default_attackbox_plan(detect_container_host())
+                chosen_mode = args.mode or def_mode
+                allow_ct = bool(args.allow_system_containers or (args.mode is None and chosen_mode == "container"))
                 res = engine.attackbox_up(
                     os_id=args.os_id or def_os,
-                    mode=args.mode or def_mode,
+                    mode=chosen_mode,
                     dry_run=args.dry_run,
                     ram_mb=args.ram,
                     cpus=args.cpus,
-                    allow_system_containers=args.allow_system_containers,
+                    allow_system_containers=allow_ct,
                 )
                 _print_json(res)
                 return 0

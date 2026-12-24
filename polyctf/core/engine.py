@@ -24,7 +24,10 @@ from polyctf.core.containers import (
     ContainerLaunchSpec,
     build_container_cmd,
     detect_container_host,
+    ensure_incus_network,
     probe_container_runtimes,
+    resolve_incus_image,
+    run_container_cmd,
     stop_container_cmd,
 )
 from polyctf.core.flags import generate_track_flags, load_or_create_secret, verify_flag
@@ -191,6 +194,11 @@ class PolyCTFEngine:
             "PYTHONDONTWRITEBYTECODE": "1",
             "POLYCTF_TRACK_DIR": str(track.root_dir),
         }
+        if _os.name == "nt":
+            for win_key in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP"):
+                win_val = _os.environ.get(win_key)
+                if win_val:
+                    safe_env[win_key] = win_val
         if track.verifier_path.suffix == ".py":
             cmd = [_sys.executable, "-B", str(track.verifier_path)]
         else:
@@ -230,8 +238,32 @@ class PolyCTFEngine:
             "attackbox": self.store.get_attackbox_instance(),
         }
 
+    @staticmethod
+    def _load_oneshot_static_flag(track: TrackSpec) -> str | None:
+        """Read DEFAULT_RECEIPT from a oneshot track app.py without executing it."""
+        import ast as _ast
+
+        if track.mode != "oneshot":
+            return None
+        app_path = track.root_dir / "app.py"
+        if not app_path.is_file():
+            return None
+        try:
+            tree = _ast.parse(app_path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            return None
+        for node in tree.body:
+            if isinstance(node, _ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, _ast.Name) and target.id == "DEFAULT_RECEIPT":
+                        if isinstance(node.value, _ast.Constant) and isinstance(node.value.value, str):
+                            return node.value.value.strip()
+        return None
+
     def submit_flag(self, track_id: str, os_id: str, level: int, flag: str) -> dict[str, Any]:
         """Verify a submitted flag in constant time and record points if valid."""
+        import hmac as _hmac
+
         track = self.get_track(track_id)
         clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
         if clean_os not in track.supported_oses:
@@ -240,6 +272,10 @@ class PolyCTFEngine:
         ok = verify_flag(flag, track.track_id, clean_os, lvl_spec.number, self.secret, prefix=track.flag_prefix)
         if not ok and clean_os == "debian":
             ok = verify_flag(flag, track.track_id, "debian64", lvl_spec.number, self.secret)
+        if not ok:
+            static_flag = self._load_oneshot_static_flag(track)
+            if static_flag and _hmac.compare_digest(flag.strip(), static_flag):
+                ok = True
         already_solved = False
         if ok:
             created = self.store.record_solve(
@@ -383,6 +419,7 @@ class PolyCTFEngine:
         inst_dir = self.instances_dir / track.track_id / f"{runtime}-{os_id}"
         inst_dir.mkdir(parents=True, exist_ok=True)
         c_name = f"polyctf-{track.track_id}-{os_id}"
+        net_name = ensure_incus_network("polyctf-net") if (runtime == "incus" and not dry_run) else "polyctf-net"
         c_spec = ContainerLaunchSpec(
             name=c_name,
             track_id=track.track_id,
@@ -390,14 +427,17 @@ class PolyCTFEngine:
             runtime=runtime,
             host_os=host_os,
             port_forwards=ports,
+            network_name=net_name,
         )
         cmd = build_container_cmd(c_spec, allow_system_containers=(allow_system_containers or dry_run))
+        if runtime == "incus" and not dry_run:
+            cmd = [resolve_incus_image(os_id) if part == f"images:{os_id}" else part for part in cmd]
         status = "dry-run"
         pid: int | None = None
         if not dry_run:
             if not shutil.which(cmd[0]):
                 raise FileNotFoundError(f"Missing container runtime binary: {cmd[0]}")
-            subprocess.run(cmd, check=True, capture_output=True, text=True)
+            run_container_cmd(cmd)
             status = "running"
         ssh_command = f"ssh -p {ports[22]} root@127.0.0.1"
         console_command = " ".join(cmd)
@@ -472,7 +512,7 @@ class PolyCTFEngine:
         host_os = detect_container_host()
         def_mode, def_os = default_attackbox_plan(host_os)
         return {
-            "active": bool(inst and inst.get("status") in ("running", "dry-run")),
+            "active": bool(inst and inst.get("status") == "running"),
             "host_os": host_os,
             "default_mode": def_mode,
             "default_os": def_os,
@@ -516,6 +556,7 @@ class PolyCTFEngine:
         commands = {"ssh_command": ssh_cmd, "console_command": console_cmd}
         userdata = str(plan.get("userdata", render_attackbox_userdata(clean_os)))
         if clean_mode == "container":
+            net_name = ensure_incus_network("polyctf-net") if (runtime == "incus" and not dry_run) else "polyctf-net"
             ct_spec = ContainerLaunchSpec(
                 name=instance_name,
                 track_id="attackbox",
@@ -523,8 +564,11 @@ class PolyCTFEngine:
                 runtime=runtime,
                 host_os=host_os,
                 port_forwards={22: ssh_port},
+                network_name=net_name,
             )
             cmd = build_container_cmd(ct_spec, allow_system_containers=True)
+            if runtime == "incus" and not dry_run:
+                cmd = [resolve_incus_image(clean_os) if part == f"images:{clean_os}" else part for part in cmd]
         else:
             accel, _ = detect_host_accel()
             img_spec = get_image_spec(clean_os)
@@ -553,7 +597,7 @@ class PolyCTFEngine:
                 proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 pid = proc.pid
             else:
-                subprocess.run(cmd, check=True, capture_output=True, text=True)
+                run_container_cmd(cmd)
             status = "running"
 
         record = {
@@ -572,7 +616,8 @@ class PolyCTFEngine:
             "ssh_command": str(commands.get("ssh_command", f"ssh -p {ssh_port} {clean_os}@127.0.0.1")),
             "console_command": str(commands.get("console_command", "")),
         }
-        self.store.upsert_instance(record)
+        if not dry_run:
+            self.store.upsert_instance(record)
         return {
             **record,
             "plan": plan,
