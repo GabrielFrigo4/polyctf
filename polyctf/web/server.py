@@ -93,7 +93,8 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        if not getattr(self, "_head_only", False):
+            self.wfile.write(body)
 
     def _send_static(self, filename: str) -> None:
         if filename not in STATIC_FILES:
@@ -111,7 +112,8 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
-        self.wfile.write(data)
+        if not getattr(self, "_head_only", False):
+            self.wfile.write(data)
 
     def _read_json_body(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length") or "0")
@@ -122,6 +124,14 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         if not isinstance(parsed, dict):
             raise ValueError("JSON body must be an object")
         return parsed
+
+    def do_HEAD(self) -> None:
+        """Serve HTTP HEAD responses with headers identical to GET and no body."""
+        self._head_only = True
+        try:
+            self.do_GET()
+        finally:
+            self._head_only = False
 
     def do_GET(self) -> None:
         """Serve static Web UI assets and read-only JSON API endpoints."""
@@ -189,7 +199,8 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(blob)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
-                self.wfile.write(blob)
+                if not getattr(self, "_head_only", False):
+                    self.wfile.write(blob)
                 return
             if path.startswith("/api/writeup/"):
                 parts = [p for p in path[len("/api/writeup/") :].split("/") if p]
