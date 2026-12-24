@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -117,8 +119,17 @@ class StateStore:
         conn.execute("PRAGMA foreign_keys = ON")
         return conn
 
+    @contextmanager
+    def _session(self) -> Iterator[sqlite3.Connection]:
+        conn = self._connect()
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
     def _init_db(self) -> None:
-        with self._connect() as conn:
+        with self._session() as conn:
             conn.executescript(SCHEMA_SQL)
             self._migrate_columns(conn, "solves", SOLVES_MIGRATIONS)
             self._migrate_columns(conn, "instances", INSTANCES_MIGRATIONS)
@@ -149,7 +160,7 @@ class StateStore:
         clean_level = validate_level(level)
         clean_runtime = validate_identifier(runtime, "runtime")
         clean_section = validate_identifier(section, "section")
-        with self._connect() as conn:
+        with self._session() as conn:
             cur = conn.execute(
                 """
                 INSERT OR IGNORE INTO solves (track_id, os_id, level, points, solved_at, runtime, section)
@@ -166,7 +177,7 @@ class StateStore:
         clean_level = validate_level(level)
         candidates = (clean_os, "debian64") if clean_os == "debian" else (clean_os,)
         placeholders = ",".join("?" for _ in candidates)
-        with self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute(
                 f"SELECT 1 FROM solves WHERE track_id = ? AND level = ? AND os_id IN ({placeholders}) LIMIT 1",
                 (clean_track, clean_level, *candidates),
@@ -181,7 +192,7 @@ class StateStore:
             query += " WHERE track_id = ?"
             params = (validate_identifier(track_id, "track_id"),)
         query += " ORDER BY track_id, os_id, level"
-        with self._connect() as conn:
+        with self._session() as conn:
             rows = []
             for row in conn.execute(query, params).fetchall():
                 item = dict(row)
@@ -191,7 +202,7 @@ class StateStore:
 
     def total_score(self) -> int:
         """Return total points accumulated across all solves."""
-        with self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute("SELECT COALESCE(SUM(points), 0) AS total FROM solves").fetchone()
             return int(row["total"]) if row else 0
 
@@ -206,7 +217,7 @@ class StateStore:
         console_command = str(record.get("console_command", ""))
         instance_id = _make_instance_id(role, runtime, clean_track, clean_os)
         ports_json = json.dumps(record.get("ports", {}), sort_keys=True)
-        with self._connect() as conn:
+        with self._session() as conn:
             conn.execute(
                 """
                 INSERT INTO instances (
@@ -253,7 +264,7 @@ class StateStore:
         clean_track = validate_identifier(track_id, "track_id")
         clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
         clean_role = validate_identifier(role, "role")
-        with self._connect() as conn:
+        with self._session() as conn:
             if runtime is not None:
                 clean_runtime = validate_identifier(runtime, "runtime")
                 instance_id = _make_instance_id(clean_role, clean_runtime, clean_track, clean_os)
@@ -274,7 +285,7 @@ class StateStore:
 
     def get_attackbox_instance(self) -> dict[str, Any] | None:
         """Return the most recently updated AttackBox instance, if any."""
-        with self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute(
                 "SELECT * FROM instances WHERE role = 'attackbox' ORDER BY started_at DESC LIMIT 1"
             ).fetchone()
@@ -282,7 +293,7 @@ class StateStore:
 
     def list_instances(self, role: str | None = None) -> list[dict[str, Any]]:
         """List tracked VM and container instances, optionally filtered by role."""
-        with self._connect() as conn:
+        with self._session() as conn:
             if role is not None:
                 clean_role = validate_identifier(role, "role")
                 rows = conn.execute(
@@ -302,13 +313,13 @@ class StateStore:
     ) -> None:
         """Delete a tracked instance record."""
         instance_id = _make_instance_id(role, runtime, track_id, os_id)
-        with self._connect() as conn:
+        with self._session() as conn:
             conn.execute("DELETE FROM instances WHERE instance_id = ?", (instance_id,))
 
     def reconcile_stale_pids(self) -> list[str]:
         """Mark running instances with dead PIDs as stopped and return their IDs."""
         reconciled: list[str] = []
-        with self._connect() as conn:
+        with self._session() as conn:
             rows = conn.execute(
                 "SELECT instance_id, pid FROM instances WHERE status = 'running' AND pid IS NOT NULL"
             ).fetchall()
@@ -324,7 +335,7 @@ class StateStore:
     def register_imported_track(self, track_id: str, source_url: str, local_path: Path) -> None:
         """Persist metadata for an imported external Track Pack."""
         clean_id = validate_identifier(track_id, "track_id")
-        with self._connect() as conn:
+        with self._session() as conn:
             conn.execute(
                 """
                 INSERT INTO imported_tracks (track_id, source_url, local_path, imported_at)
