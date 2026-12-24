@@ -249,11 +249,12 @@ def build_container_cmd(
         ]
 
     if runtime in ("jail", "bastille"):
-        if spec.host_os == "freebsd" and shutil.which("lxc"):
-            distro = "devuan" if os_id in ("debian", "devuan") else os_id
-            return ["lxc", "create", name, "--distro", distro, "--none"]
-        if spec.host_os == "freebsd" and shutil.which("fbc"):
-            return ["fbc", "create", name, "--none"]
+        if spec.host_os == "freebsd" and detect_container_host() == "freebsd":
+            if shutil.which("lxc"):
+                distro = "devuan" if os_id in ("debian", "devuan") else os_id
+                return ["lxc", "create", name, "--distro", distro, "--none"]
+            if shutil.which("fbc"):
+                return ["fbc", "create", name, "--none"]
         return [
             "jail",
             "-c",

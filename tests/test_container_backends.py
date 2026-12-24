@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from polyctf.core.containers import (
     ContainerLaunchSpec,
@@ -52,16 +53,17 @@ class TestContainerBackends(unittest.TestCase):
         self.assertIn("security.privileged=false", incus_cmd)
         self.assertIn("security.nesting=false", incus_cmd)
 
-        jail_cmd = build_container_cmd(
-            ContainerLaunchSpec(
-                name="polyctf-jail",
-                track_id="pilot-01",
-                os_id="freebsd",
-                runtime="jail",
-                host_os="freebsd",
-            ),
-            allow_system_containers=True,
-        )
+        with patch("polyctf.core.containers.shutil.which", return_value=None):
+            jail_cmd = build_container_cmd(
+                ContainerLaunchSpec(
+                    name="polyctf-jail",
+                    track_id="pilot-01",
+                    os_id="freebsd",
+                    runtime="jail",
+                    host_os="freebsd",
+                ),
+                allow_system_containers=True,
+            )
         self.assertNotIn(jail_cmd[0], forbidden_bins)
         self.assertIn("vnet", jail_cmd)
         self.assertIn("enforce_statfs=2", jail_cmd)

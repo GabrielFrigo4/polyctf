@@ -53,7 +53,9 @@ class TestContainersAndEngine(unittest.TestCase):
             runtime="jail",
             host_os="freebsd",
         )
-        with mock.patch("shutil.which", side_effect=lambda b: "/usr/local/bin/lxc" if b == "lxc" else None):
+        with mock.patch("polyctf.core.containers.detect_container_host", return_value="freebsd"), mock.patch(
+            "shutil.which", side_effect=lambda b: "/usr/local/bin/lxc" if b == "lxc" else None
+        ):
             cmd = build_container_cmd(spec, allow_system_containers=True)
             self.assertEqual(cmd, ["lxc", "create", "polyctf-demo-devuan", "--distro", "devuan", "--none"])
 
