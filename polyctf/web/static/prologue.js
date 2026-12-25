@@ -1,110 +1,149 @@
 (() => {
 	"use strict";
 
-	const D = window.PolyPrologueData;
-	const FSM = window.PolyPrologueFSM;
-	const h = (tag, attrs, text) => window.PolyAPI.el(tag, attrs, text);
+	const { el, box, button } = window.PolyAPI;
+	const { navigate } = window.PolyRouter;
 
-	/**
-	 * Renderiza o terminal simulado da Jornada 0.
-	 * @param {HTMLElement} container Elemento raiz a preencher.
-	 * @returns {void}
-	 */
 	function render(container) {
-		const wrap = h("section", { class: "pr-wrap", "aria-labelledby": "pr-title" });
-		const progress = h("div", { class: "pr-progress" });
-		const goal = h("p", { class: "pr-goal" });
-		const term = h("div", {
-			class: "pr-term",
-			id: "pr-output",
-			role: "log",
-			"aria-live": "polite",
-			"aria-label": "Saída do terminal",
-		});
-		const input = h("input", {
-			class: "pr-input",
-			id: "pr-input",
+		const fsm = window.PolyPrologueFSM;
+		const data = window.PolyPrologueData;
+		const ctx = fsm.createState();
+		let histPos = ctx.history.length;
+
+		const log = el("div", { class: "term-log", role: "log", "aria-live": "polite" });
+		const promptEl = el("span", { class: "term-prompt" }, fsm.formatPrompt(ctx.cwd));
+		const titleEl = el("span", { class: "term-title" }, "recruta@polyctf:~ — sh");
+		const input = el("input", {
 			type: "text",
+			class: "term-input",
 			autocomplete: "off",
 			spellcheck: "false",
-			"aria-label": "Comando",
+			"aria-label": "Linha de comando do terminal Sun Tzu",
+			placeholder: "digite um comando (ex.: ls -la, cat briefing.txt, help)...",
 		});
-		const form = h("form", { class: "pr-form", autocomplete: "off" });
-		const cta = h("button", { type: "button", class: "pr-cta" }, "Iniciar Jornada 1");
-		form.append(
-			h("label", { class: "pr-prompt", for: "pr-input" }, "recruta@polyctf:$"),
-			input,
-		);
-		cta.addEventListener("click", () => {
-			window.location.hash = D.NEXT_HASH;
-		});
+		const cursor = el("span", { class: "term-cursor", "aria-hidden": "true" }, " ");
+		const checklist = el("ul", { class: "pr-missions" });
 
-		const print = (lines, cls) => {
-			[]
-				.concat(lines)
-				.forEach((l) =>
-					term.appendChild(h("p", { class: `pr-line ${cls || ""}`.trim() }, l)),
-				);
-			term.scrollTop = term.scrollHeight;
+		const appendOut = (text, cls) => {
+			if (!text) return;
+			log.append(el("pre", { class: `term-line ${cls || ""}`.trim() }, text));
+			log.scrollTop = log.scrollHeight;
 		};
 
-		const paint = (state) => {
-			const total = D.missions.length;
-			progress.replaceChildren(
-				h("span", {}, `Missão ${Math.min(state.mission + 1, total)}/${total}`),
-			);
-			D.missions.forEach((m, i) => {
-				const cls =
-					i < state.mission
-						? "pr-pip is-done"
-						: i === state.mission
-							? "pr-pip is-current"
-							: "pr-pip";
-				progress.appendChild(
-					h("span", {
-						class: cls,
-						title: m.title,
-						role: "img",
-						"aria-label": `${m.title}: ${i < state.mission ? "concluída" : "pendente"}`,
-					}),
+		const syncUI = () => {
+			const p = fsm.formatPrompt(ctx.cwd);
+			promptEl.textContent = p;
+			titleEl.textContent = `${p.replace(/\$$/, "")} — sh`;
+			checklist.replaceChildren();
+			data.MISSIONS.forEach((m) => {
+				const done = m.check(ctx);
+				checklist.append(
+					box(
+						"li",
+						{ class: done ? "pr-m is-done" : "pr-m" },
+						el("strong", null, `${done ? "✔ " : "○ "}${m.title}`),
+						el("small", { class: "muted" }, m.hint),
+					),
 				);
 			});
-			goal.textContent =
-				state.mission < total
-					? `Objetivo — ${D.missions[state.mission].title}: ${D.missions[state.mission].goal}`
-					: "Jornada 0 concluída. Você conhece o terreno.";
-			cta.hidden = state.mission < total;
 		};
 
-		const fsm = FSM.create({
-			print,
-			clear: () => term.replaceChildren(),
-			onUpdate: paint,
+		const exec = (raw) => {
+			const promptNow = fsm.formatPrompt(ctx.cwd);
+			appendOut(`${promptNow} ${raw}`, "term-cmd");
+			const res = fsm.runLine(ctx, raw);
+			if (res.clear) log.replaceChildren();
+			if (res.out) appendOut(res.out, "term-out");
+			histPos = ctx.history.length;
+			syncUI();
+		};
+
+		input.addEventListener("keydown", (evt) => {
+			if (evt.key === "Enter") {
+				evt.preventDefault();
+				const raw = input.value;
+				input.value = "";
+				exec(raw);
+				return;
+			}
+			if (evt.key === "ArrowUp") {
+				evt.preventDefault();
+				if (histPos > 0) histPos -= 1;
+				input.value = ctx.history[histPos] || "";
+				return;
+			}
+			if (evt.key === "ArrowDown") {
+				evt.preventDefault();
+				if (histPos < ctx.history.length) histPos += 1;
+				input.value = ctx.history[histPos] || "";
+				return;
+			}
+			if (evt.key === "Tab") {
+				evt.preventDefault();
+				const matches = window.PolyPrologueShell.complete(
+					input.value,
+					ctx.cwd,
+					fsm.commandNames(),
+				);
+				if (matches.length === 1) {
+					const parts = input.value.split(/\s+/);
+					parts[parts.length - 1] = matches[0];
+					input.value = parts.join(" ");
+				} else if (matches.length > 1) {
+					appendOut(matches.join("  "), "term-hint");
+				}
+				return;
+			}
+			if (evt.ctrlKey && evt.key.toLowerCase() === "l") {
+				evt.preventDefault();
+				log.replaceChildren();
+				return;
+			}
+			if (evt.ctrlKey && evt.key.toLowerCase() === "c") {
+				evt.preventDefault();
+				appendOut(`${fsm.formatPrompt(ctx.cwd)} ${input.value}^C`, "term-cmd");
+				input.value = "";
+			}
 		});
 
-		form.addEventListener("submit", (ev) => {
-			ev.preventDefault();
-			const line = input.value.trim();
-			input.value = "";
-			if (line) fsm.exec(line);
-		});
-
-		wrap.append(
-			h("h2", { id: "pr-title" }, "Jornada 0 · Sun Tzu"),
-			h(
-				"p",
-				{},
-				"“Conheça o terreno e o inimigo.” Quatro microdesafios guiados num terminal simulado, sem risco para o seu sistema.",
+		const chrome = box(
+			"div",
+			{ class: "term-chrome" },
+			box(
+				"div",
+				{ class: "term-dots", "aria-hidden": "true" },
+				el("span", { class: "tdot tdot-r" }),
+				el("span", { class: "tdot tdot-y" }),
+				el("span", { class: "tdot tdot-g" }),
 			),
-			progress,
-			goal,
-			term,
-			form,
-			cta,
+			titleEl,
+			button("Reiniciar", "btn-ghost", () => {
+				fsm.resetState(ctx);
+				log.replaceChildren();
+				appendOut(data.BANNER, "term-banner");
+				syncUI();
+				input.focus();
+			}),
 		);
-		container.replaceChildren(wrap);
-		print("Terminal simulado. Digite help para começar.", "pr-sys");
-		paint(fsm.state);
+
+		const inputRow = box("div", { class: "term-input-row" }, promptEl, input, cursor);
+		const terminal = box("div", { class: "term-window" }, chrome, log, inputRow);
+		terminal.addEventListener("click", () => input.focus());
+
+		const head = box(
+			"header",
+			{ class: "screen-head" },
+			button("← Academia", "btn-ghost", () => navigate("#academy")),
+			button("Menu", "btn-ghost", () => navigate("#menu")),
+			el("h1", null, "Jornada 0: Terminal Sun Tzu"),
+		);
+
+		const aside = box("aside", { class: "card pr-aside" }, el("h2", null, "Objetivos"), checklist);
+		container.replaceChildren(
+			box("section", { class: "screen" }, head, box("div", { class: "pr-layout" }, terminal, aside)),
+		);
+		appendOut(data.BANNER, "term-banner");
+		syncUI();
 		input.focus();
 	}
 

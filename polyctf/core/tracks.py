@@ -24,8 +24,14 @@ from polyctf.core.security import (
 
 PILOT_OS_IDS = frozenset({"debian", "freebsd", "openbsd"})
 VALID_MODES = frozenset({"track", "oneshot"})
-VALID_RUNTIMES = frozenset({"qemu", "incus", "jail", "zone"})
+VALID_RUNTIMES = frozenset({"qemu", "any", "vm", "container", "incus", "lxc", "podman", "docker", "jail", "jail-linux", "zone", "zone-lx"})
 VALID_HOST_OS = frozenset({"any", "linux", "freebsd", "illumos"})
+VALID_DIFFICULTIES = frozenset({"sandbox", "tutorial", "easy", "medium", "hard"})
+VALID_CONTENT_CLASSES = frozenset({"evergreen", "classico", "historico"})
+VALID_HOSTING = frozenset({"vps", "cloud", "paas", "shared", "homelab"})
+VALID_CRAFT = frozenset({"ai-vibe", "ai-assisted", "handcrafted-dev", "artisan-sec", "enterprise-sec"})
+VALID_LIFECYCLE = frozenset({"pet", "cattle", "drifted"})
+VALID_FOCUS_TAGS = frozenset({"frontend", "backend", "logic", "os", "binary", "fullstack"})
 
 
 def _normalize_str_tuple(raw: Any) -> tuple[str, ...]:
@@ -103,6 +109,17 @@ class TrackSpec:
     almanac_path: Path | None = None
     almanac_volumes: tuple[str, ...] = field(default_factory=tuple)
     verifier_path: Path | None = None
+    difficulty: str = "medium"
+    focus: tuple[str, ...] = ()
+    content_class: str = "evergreen"
+    hosting: str = ""
+    craft: str = ""
+    lifecycle: str = ""
+    target_os: str = ""
+    image_digest: str = ""
+    kernel_image: dict[str, str] = field(default_factory=dict)
+    custom_image: dict[str, str] = field(default_factory=dict)
+    intro_path: Path | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize track metadata to a JSON-compatible dictionary."""
@@ -121,6 +138,21 @@ class TrackSpec:
             "style": self.style,
             "unlock_writeup_on_solve": self.unlock_writeup_on_solve,
             "mode": self.mode,
+            "difficulty": self.difficulty,
+            "focus": list(self.focus),
+            "content_class": self.content_class,
+            "infra": {
+                "hosting": self.hosting,
+                "craft": self.craft,
+                "lifecycle": self.lifecycle,
+            },
+            "target": {
+                "os": self.target_os,
+                "image_digest": self.image_digest,
+                "kernel_image": dict(self.kernel_image),
+                "custom_image": dict(self.custom_image),
+            },
+            "has_intro": bool(self.intro_path and self.intro_path.is_file()),
             "flag_prefix": self.flag_prefix,
             "has_writeup": bool(self.writeup_path and self.writeup_path.is_file()),
             "has_dossier": bool(self.dossier_path and self.dossier_path.is_file()),
@@ -181,6 +213,50 @@ def load_track(track_dir: Path) -> TrackSpec:
     mode = str(meta.get("mode", "track")).strip().lower()
     if mode not in VALID_MODES:
         raise PolyCTFSecurityError(f"Invalid track.mode: {mode!r}; use 'track' or 'oneshot'")
+    raw_difficulty = str(meta.get("difficulty", "medium")).strip().lower() or "medium"
+    if raw_difficulty not in VALID_DIFFICULTIES:
+        raise PolyCTFSecurityError(f"Invalid track.difficulty: {raw_difficulty!r}")
+    raw_focus = meta.get("focus", [])
+    if isinstance(raw_focus, str):
+        raw_focus = [raw_focus]
+    focus = tuple(
+        str(tag).strip().lower()
+        for tag in raw_focus
+        if str(tag).strip().lower() in VALID_FOCUS_TAGS
+    )
+    content_class = str(meta.get("content_class", "evergreen")).strip().lower() or "evergreen"
+    if content_class not in VALID_CONTENT_CLASSES:
+        raise PolyCTFSecurityError(f"Invalid track.content_class: {content_class!r}")
+    infra_cfg = raw.get("infra", {})
+    if not isinstance(infra_cfg, dict):
+        raise PolyCTFSecurityError("[infra] must be a table")
+    hosting = str(infra_cfg.get("hosting", "")).strip().lower()
+    if hosting and hosting not in VALID_HOSTING:
+        raise PolyCTFSecurityError(f"Invalid infra.hosting: {hosting!r}")
+    craft = str(infra_cfg.get("craft", "")).strip().lower()
+    if craft and craft not in VALID_CRAFT:
+        raise PolyCTFSecurityError(f"Invalid infra.craft: {craft!r}")
+    lifecycle = str(infra_cfg.get("lifecycle", "")).strip().lower()
+    if lifecycle and lifecycle not in VALID_LIFECYCLE:
+        raise PolyCTFSecurityError(f"Invalid infra.lifecycle: {lifecycle!r}")
+
+    target_cfg = raw.get("target", {})
+    if not isinstance(target_cfg, dict):
+        raise PolyCTFSecurityError("[target] must be a table")
+    target_os = str(target_cfg.get("os", "")).strip().lower()
+    image_digest = str(target_cfg.get("image_digest", "")).strip()
+    def _parse_pinned_blob(blob: Any, label: str) -> dict[str, str]:
+        if not blob:
+            return {}
+        if not isinstance(blob, dict):
+            raise PolyCTFSecurityError(f"[target.{label}] must be a table")
+        sha = str(blob.get("sha256", "")).strip().lower()
+        if sha and (len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha)):
+            raise PolyCTFSecurityError(f"Invalid sha256 in target.{label}")
+        return {str(k): str(v).strip() for k, v in blob.items() if str(v).strip()}
+    kernel_image = _parse_pinned_blob(target_cfg.get("kernel_image"), "kernel_image")
+    custom_image = _parse_pinned_blob(target_cfg.get("custom_image"), "custom_image")
+
     flags_cfg = raw.get("flags", {})
     dynamic_dir = str(flags_cfg.get("dynamic_dir", "/var/lib/polyctf")).strip()
     env_override = str(flags_cfg.get("env_override", "POLYCTF_FLAG_DIR")).strip()
@@ -239,6 +315,8 @@ def load_track(track_dir: Path) -> TrackSpec:
     writeup_path = candidate_writeup if candidate_writeup.is_file() else None
     candidate_dossier = ensure_within(resolved_root, Path("dossier.md"))
     dossier_path = candidate_dossier if candidate_dossier.is_file() else None
+    candidate_intro = ensure_within(resolved_root, Path("intro.md"))
+    intro_path = candidate_intro if candidate_intro.is_file() else None
     candidate_leaks = ensure_within(resolved_root, Path("leaks"))
     leaks_dir = candidate_leaks if candidate_leaks.is_dir() else None
     leak_files: tuple[str, ...] = ()
@@ -283,6 +361,17 @@ def load_track(track_dir: Path) -> TrackSpec:
         almanac_path=almanac_path,
         almanac_volumes=almanac_volumes,
         verifier_path=verifier_path,
+        difficulty=raw_difficulty,
+        focus=focus,
+        content_class=content_class,
+        hosting=hosting,
+        craft=craft,
+        lifecycle=lifecycle,
+        target_os=target_os,
+        image_digest=image_digest,
+        kernel_image=kernel_image,
+        custom_image=custom_image,
+        intro_path=intro_path,
     )
 
 
@@ -427,3 +516,11 @@ def read_track_leak(track: TrackSpec, filename: str) -> bytes:
         raise FileNotFoundError(f"Leak artifact not found: {filename}")
     target = ensure_within(track.root_dir, Path("leaks") / clean_name)
     return target.read_bytes()
+
+
+def read_track_intro(track: TrackSpec) -> str:
+    """Safely read a track intro.md inside track.root_dir if present."""
+    target = ensure_within(track.root_dir, Path("intro.md"))
+    if not target.is_file():
+        return ""
+    return target.read_text(encoding="utf-8")

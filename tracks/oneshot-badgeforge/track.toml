@@ -1,0 +1,33 @@
+[track]
+id = "oneshot-badgeforge"
+codename = "BadgeForge: Validação no Cliente"
+summary = "Audite um portal de emissão de credenciais que confia em campos enviados pelo navegador para conceder nível administrativo."
+version = "1.0"
+mode = "oneshot"
+difficulty = "easy"
+focus = ["frontend", "logic"]
+section = "containers"
+runtime = "incus"
+host_os = "any"
+primary_os = "debian"
+supported_oses = ["debian", "alpine", "freebsd"]
+style = "narrative"
+unlock_writeup_on_solve = true
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+prefix = "BADGE"
+
+[[levels]]
+number = 1
+title = "Emissão de Crachá"
+category = "web-logic"
+port = 8092
+points = 200
+flag_file = "audit_receipt.txt"
+tier = "foundation"
+module = "client-trust"
+ephemeral_containers = true
+learning_goal = "Identificar parâmetros de perfil confiados ao cliente e validar regras de negócio exclusivamente no servidor."
+briefing = "Audite um portal de emissão de credenciais que confia em campos enviados pelo navegador para conceder nível administrativo."

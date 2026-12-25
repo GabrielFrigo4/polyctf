@@ -1,0 +1,7 @@
+{
+	"pie": true,
+	"nx": true,
+	"canary": true,
+	"relro": "full",
+	"syscall_sandbox": ["seccomp", "capsicum", "pledge"]
+}

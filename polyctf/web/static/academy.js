@@ -1,126 +1,141 @@
 (() => {
 	"use strict";
 
-	const h = (tag, attrs, text) => window.PolyAPI.el(tag, attrs, text);
-	const DEFAULT_HINT = "Clique ou use Enter/Espaço em um nó do diagrama para ver o resumo.";
+	const { el, box, button, api, bindRovingKeys } = window.PolyAPI;
+	const { modules } = window.PolyAcademyData;
+	const { renderDiagram } = window.PolyAcademySvg;
+	const { renderWithGlossary } = window.PolyGlossary;
+	const { createDocView } = window.PolyMD;
 
-	/**
-	 * Renderiza a Academia: abas de modulos, diagrama SVG e painel lateral.
-	 * @param {HTMLElement} container Elemento raiz a preencher.
-	 * @returns {void}
-	 */
-	function render(container) {
-		const data = window.PolyAcademyData;
-		const state = { id: data.modules[0].id, variant: null };
-		const root = h("section", { class: "academy", "aria-labelledby": "academy-title" });
-		const tabs = h("div", {
-			class: "ac-tabs",
-			role: "tablist",
-			"aria-label": "Módulos da Academia",
-		});
-		const variants = h("div", {
-			class: "ac-variants",
-			role: "group",
-			"aria-label": "Sistema operacional",
-		});
-		const stage = h("div", { class: "ac-stage" });
-		const panel = h("aside", { class: "ac-panel", "aria-live": "polite" });
-		const title = h("h3", { class: "ac-panel-title" }, "Selecione um nó");
-		const sub = h("p", { class: "ac-panel-sub" });
-		const body = h("p", { class: "ac-panel-body" }, DEFAULT_HINT);
-		panel.append(title, sub, body);
+	const articleCache = new Map();
 
-		const current = () => data.modules.find((m) => m.id === state.id);
+	function renderAcademy(root, { router }) {
+		const list = modules();
+		const wrap = box("screen-academy");
 
-		const select = (node) => {
-			title.textContent = node.label;
-			sub.textContent = node.sub || "";
-			body.textContent = node.text;
-		};
+		const topBar = box("screen-header", [
+			button("← Menu", () => router.navigate("#menu"), "btn btn-ghost"),
+			el("h1", {}, "Academia PolyCTF"),
+			button("Jornada 0: Terminal Sun Tzu →", () => router.navigate("#prologue"), "btn btn-primary"),
+		]);
 
-		const drawDiagram = () => {
-			const mod = current();
-			const svg = window.PolyAcademySvg.build(mod.id, select, { variant: state.variant });
-			stage.replaceChildren(svg);
-			title.textContent = mod.title;
-			sub.textContent = mod.summary;
-			body.textContent = DEFAULT_HINT;
-		};
-
-		const drawVariants = () => {
-			const mod = current();
-			variants.hidden = !mod.variants;
-			variants.replaceChildren();
-			if (!mod.variants) return;
-			mod.variantOrder.forEach((key) => {
-				const active = key === state.variant;
-				const btn = h(
-					"button",
-					{
-						type: "button",
-						class: active ? "ac-chip is-active" : "ac-chip",
-						"aria-pressed": active ? "true" : "false",
-					},
-					mod.variants[key].label,
-				);
-				btn.addEventListener("click", () => {
-					state.variant = key;
-					drawVariants();
-					drawDiagram();
-				});
-				variants.appendChild(btn);
-			});
-		};
-
-		const drawTabs = () => {
-			tabs.replaceChildren();
-			data.modules.forEach((m, i) => {
-				const active = m.id === state.id;
-				const tab = h(
-					"button",
-					{
-						type: "button",
-						role: "tab",
-						class: active ? "ac-tab is-active" : "ac-tab",
-						"aria-selected": active ? "true" : "false",
-						"aria-controls": m.svgId,
-					},
-					`${i + 1}. ${m.title}`,
-				);
-				tab.addEventListener("click", () => {
-					state.id = m.id;
-					state.variant = m.variantOrder ? m.variantOrder[0] : null;
-					drawTabs();
-					drawVariants();
-					drawDiagram();
-				});
-				tabs.appendChild(tab);
-			});
-		};
-
-		const link = h(
-			"a",
-			{ class: "ac-cta", href: "#prologue" },
-			"Começar pela Jornada 0: Sun Tzu →",
+		const intro = el(
+			"p",
+			{ class: "subtitle" },
+			"Mapas visuais interativos combinados com artigos completos em Markdown para cada camada.",
 		);
-		const head = h("header", { class: "ac-head" });
-		head.append(
-			h("h2", { id: "academy-title" }, "Academia PolyCTF"),
-			h(
-				"p",
-				{ class: "ac-lead" },
-				"Conheça o terreno antes da batalha: cinco mapas visuais dos sistemas Unix do laboratório.",
-			),
-			link,
-		);
-		const layout = h("div", { class: "ac-layout" });
-		layout.append(stage, panel);
-		root.append(head, tabs, variants, layout);
-		container.replaceChildren(root);
-		drawTabs();
-		drawVariants();
-		drawDiagram();
+
+		const tabs = el("div", { class: "ac-tabs", role: "tablist", "aria-label": "Módulos da Academia" });
+		const subTabs = el("div", { class: "ac-subtabs", role: "tablist", "aria-label": "Visões do módulo" });
+		const stage = box("ac-stage");
+		const panelTitle = el("h3", { class: "ac-panel-title" }, "");
+		const panelSub = el("p", { class: "ac-panel-sub" }, "");
+		const panelBody = box("ac-panel-body");
+		const panel = box("ac-panel", [panelTitle, panelSub, panelBody]);
+		const layout = box("ac-layout", [stage, panel]);
+
+		const articleTitle = el("h2", {}, "Artigo completo do módulo");
+		let articleOpen = true;
+		const articleBody = box("ac-article-body");
+		const toggleBtn = button("Recolher artigo", () => {
+			articleOpen = !articleOpen;
+			articleBody.hidden = !articleOpen;
+			toggleBtn.textContent = articleOpen ? "Recolher artigo" : "Ler artigo completo";
+		}, "btn btn-sm");
+		const articleSec = box("ac-article-section", [
+			box("ac-article-head", [articleTitle, toggleBtn]),
+			articleBody,
+		]);
+
+		let activeMod = list[0];
+		let activeVar = null;
+
+		function showDetail(title, sub, text) {
+			panelTitle.textContent = title;
+			panelSub.textContent = sub || "";
+			renderWithGlossary(panelBody, text || "");
+		}
+
+		function loadArticle(mod) {
+			articleTitle.textContent = `Artigo: ${mod.title}`;
+			if (articleCache.has(mod.id)) {
+				articleBody.replaceChildren(
+					createDocView(articleCache.get(mod.id), { initialMode: "formatted" }),
+				);
+				return;
+			}
+			articleBody.replaceChildren(el("p", { class: "muted" }, "Carregando artigo..."));
+			api(`/api/academy/article/${encodeURIComponent(mod.id)}`)
+				.then((data) => {
+					const md = data.content || "";
+					articleCache.set(mod.id, md);
+					if (activeMod.id === mod.id) {
+						articleBody.replaceChildren(createDocView(md, { initialMode: "formatted" }));
+					}
+				})
+				.catch((err) => {
+					articleBody.replaceChildren(el("p", { class: "muted" }, `Erro ao carregar artigo: ${err.message}`));
+				});
+		}
+
+		function drawDiagram() {
+			const src = activeVar || activeMod;
+			const spec = {
+				svgId: activeMod.svgId,
+				viewBox: src.viewBox || activeMod.viewBox || "0 0 860 320",
+				rowLabels: src.rowLabels || activeMod.rowLabels || [],
+				nodes: src.nodes || [],
+				edges: src.edges || [],
+			};
+			stage.replaceChildren(
+				renderDiagram(spec, (n) => showDetail(n.title, n.sub, n.text)),
+			);
+			showDetail(
+				activeVar ? `${activeMod.title} · ${activeVar.label}` : activeMod.title,
+				activeMod.summary,
+				"Clique em qualquer bloco do diagrama para inspecionar os detalhes ou leia o artigo completo abaixo.",
+			);
+		}
+
+		function selectModule(mod) {
+			activeMod = mod;
+			tabs.querySelectorAll(".pill").forEach((b) => {
+				const on = b.dataset.mod === mod.id;
+				b.classList.toggle("active", on);
+				b.setAttribute("aria-selected", on ? "true" : "false");
+			});
+			subTabs.replaceChildren();
+			if (mod.variants && mod.variants.length) {
+				activeVar = mod.variants[0];
+				mod.variants.forEach((v, idx) => {
+					const vb = button(v.label, () => {
+						activeVar = v;
+						subTabs.querySelectorAll(".pill").forEach((p) => p.classList.toggle("active", p.dataset.var === v.id));
+						drawDiagram();
+					}, `pill${idx === 0 ? " active" : ""}`);
+					vb.dataset.var = v.id;
+					subTabs.appendChild(vb);
+				});
+				bindRovingKeys(subTabs, ".pill", "horizontal");
+			} else {
+				activeVar = null;
+			}
+			drawDiagram();
+			loadArticle(mod);
+		}
+
+		list.forEach((m, idx) => {
+			const b = button(m.title, () => selectModule(m), `pill${idx === 0 ? " active" : ""}`);
+			b.dataset.mod = m.id;
+			b.setAttribute("role", "tab");
+			tabs.appendChild(b);
+		});
+		bindRovingKeys(tabs, ".pill", "horizontal");
+
+		wrap.append(topBar, intro, tabs, subTabs, layout, articleSec);
+		root.replaceChildren(wrap);
+		if (activeMod) selectModule(activeMod);
 	}
 
-	window.PolyAcademy = { render };
+	window.PolyAcademy = { renderAcademy };
 })();

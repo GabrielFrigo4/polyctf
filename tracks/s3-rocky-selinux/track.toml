@@ -9,6 +9,12 @@ style = "specialized"
 summary = "Trilha assinatura do Rocky Linux cobrindo SELinux Enforcing/AVC, firewalld e Podman rootless."
 supported_oses = ["rocky"]
 
+mode = "track"
+difficulty = "medium"
+focus = ["os"]
+host_os = "any"
+unlock_writeup_on_solve = true
+
 [flags]
 dynamic_dir = "/var/lib/polyctf"
 env_override = "POLYCTF_FLAG_DIR"
@@ -19,7 +25,6 @@ title = "Contextos SELinux & Auditoria AVC"
 category = "isolation"
 port = 22
 points = 150
-mode = "micro"
 flag_file = "flag1.txt"
 briefing = "Identifique contextos de arquivo, porta e booleans SELinux que afetam o servico em modo Enforcing."
 hints = ["Use ls -Z, semanage e ausearch -m avc para diagnosticar negacoes."]
@@ -32,7 +37,6 @@ title = "Zonas & Rich Rules no firewalld"
 category = "network"
 port = 22
 points = 200
-mode = "micro"
 flag_file = "flag2.txt"
 briefing = "Revise as zonas do firewalld e determine qual rich rule ou forward-port amplia o acesso interno."
 hints = ["Inspecione firewall-cmd --list-all-zones e --permanent."]
@@ -45,7 +49,6 @@ title = "Podman Rootless & User Namespaces"
 category = "sandbox"
 port = 8305
 points = 250
-mode = "integrated"
 flag_file = "flag3.txt"
 briefing = "Audite /etc/subuid, /etc/subgid, volumes :Z/:z e mapeamento de usuario em um servico Podman rootless."
 hints = ["Compare UID dentro do container com o mapeamento no host via podman unshare."]

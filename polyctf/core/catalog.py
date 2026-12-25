@@ -285,3 +285,73 @@ def get_catalog_payload() -> dict[str, Any]:
             os_id: dict(meta) for os_id, meta in DEFAULT_MITIGATIONS.items()
         },
     }
+
+
+OS_ROLE_CATALOG: dict[str, tuple[str, ...]] = {
+    "global": (
+        "windows",
+        "ubuntu",
+        "debian",
+        "devuan",
+        "alpine",
+        "rocky",
+        "freebsd",
+        "openbsd",
+        "netbsd",
+        "omnios",
+    ),
+    "attackbox_only": ("kali",),
+    "target_only": (
+        "amazonlinux",
+        "oraclelinux",
+        "azurelinux",
+        "flatcar",
+        "talos",
+    ),
+}
+
+RUNTIME_TAXONOMY: tuple[str, ...] = (
+    "any",
+    "vm",
+    "container",
+    "incus",
+    "lxc",
+    "podman",
+    "docker",
+    "jail",
+    "jail-linux",
+    "zone",
+    "zone-lx",
+)
+
+INFRA_TAXONOMY: dict[str, dict[str, str]] = {
+    "hosting": {
+        "vps": "VPS",
+        "cloud": "Cloud",
+        "paas": "PaaS",
+        "shared": "Compartilhada",
+        "homelab": "Homelab",
+    },
+    "craft": {
+        "ai-vibe": "Vibe-coded",
+        "ai-assisted": "IA assistida",
+        "handcrafted-dev": "Feito à mão",
+        "artisan-sec": "Artesanal",
+        "enterprise-sec": "Corporativo",
+    },
+    "lifecycle": {
+        "pet": "Pet",
+        "cattle": "Efêmero",
+        "drifted": "Drift",
+    },
+}
+
+DIFFICULTY_LABELS: dict[str, str] = {
+    "sandbox": "Sandbox",
+    "tutorial": "Tutorial",
+    "easy": "Fácil",
+    "medium": "Médio",
+    "hard": "Difícil",
+}
+
+CONTENT_CLASSES: tuple[str, ...] = ("evergreen", "classico", "historico")

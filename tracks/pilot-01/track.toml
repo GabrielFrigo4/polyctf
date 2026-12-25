@@ -1,6 +1,8 @@
 [track]
 mode = "track"
 id = "pilot-01"
+difficulty = "medium"
+focus = ["fullstack"]
 codename = "Operation Meridian"
 version = "2.0"
 section = "vms"

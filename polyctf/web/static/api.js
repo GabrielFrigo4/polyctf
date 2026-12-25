@@ -15,6 +15,11 @@
 		return node;
 	}
 
+	function getMeta(name) {
+		const m = document.querySelector(`meta[name="${name}"]`);
+		return m ? m.getAttribute("content") || "" : "";
+	}
+
 	function showError(msg) {
 		const banner = document.getElementById("error-banner");
 		if (!banner) return;
@@ -33,7 +38,7 @@
 		try {
 			data = await resp.json();
 		} catch (_) {
-			data = { error: `Resposta invalida (HTTP ${resp.status})` };
+			data = { error: `Resposta inválida (HTTP ${resp.status})` };
 		}
 		if (!resp.ok) {
 			throw new Error(data.error || `HTTP ${resp.status} em ${path}`);
@@ -41,22 +46,55 @@
 		return data;
 	}
 
-	async function apiPost(path, payload) {
+	async function apiPost(path, payload, extraHeaders) {
+		const headers = Object.assign(
+			{ "Content-Type": "application/json", "X-PolyCTF-Request": "1" },
+			extraHeaders || {},
+		);
 		const resp = await fetch(path, {
 			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-				"X-PolyCTF-Request": "1",
-			},
+			headers,
 			body: JSON.stringify(payload || {}),
 		});
 		let data = {};
 		try {
 			data = await resp.json();
 		} catch (_) {
-			data = { error: `Resposta invalida (HTTP ${resp.status})` };
+			data = { error: `Resposta inválida (HTTP ${resp.status})` };
 		}
 		return { ok: resp.ok, status: resp.status, data };
+	}
+
+	async function apiShutdown() {
+		const token = getMeta("polyctf-shutdown-token");
+		const res = await apiPost("/api/shutdown", {}, { "X-PolyCTF-Shutdown-Token": token });
+		if (res.ok) {
+			const root = document.getElementById("screen-root");
+			if (root) {
+				root.replaceChildren(
+					box(
+						"section",
+						{ class: "screen screen-menu" },
+						box(
+							"div",
+							{ class: "card" },
+							el("h1", null, "PolyCTF encerrado"),
+							el(
+								"p",
+								{ class: "muted" },
+								"O servidor local foi desligado com segurança. Você já pode fechar esta aba.",
+							),
+						),
+					),
+				);
+			}
+			try {
+				window.close();
+			} catch (_) {
+				/* browsers may block closing tabs not opened by script */
+			}
+		}
+		return res;
 	}
 
 	function isSafeLoopbackUrl(raw) {
@@ -70,7 +108,6 @@
 		}
 	}
 
-	/** Copy text to the clipboard; resolves true on success. */
 	async function copyText(text) {
 		if (!text || !navigator.clipboard || !navigator.clipboard.writeText) return false;
 		try {
@@ -81,13 +118,11 @@
 		}
 	}
 
-	/** Replace the children of a node and return it. */
 	function mount(node, ...kids) {
 		node.replaceChildren(...kids.filter(Boolean));
 		return node;
 	}
 
-	/** Build an element with children appended. */
 	function box(tag, attrs, ...kids) {
 		const node = el(tag, attrs);
 		kids.filter(Boolean).forEach((k) =>
@@ -96,7 +131,6 @@
 		return node;
 	}
 
-	/** Build a button wired to a click handler. */
 	function button(label, cls, onClick, attrs) {
 		const b = el(
 			"button",
@@ -107,15 +141,41 @@
 		return b;
 	}
 
+	/** Bind ArrowUp/ArrowDown or ArrowLeft/ArrowRight roving keyboard focus. */
+	function bindRovingKeys(container, selector, orientation) {
+		if (!container) return;
+		const vert = orientation !== "horizontal";
+		container.addEventListener("keydown", (evt) => {
+			const prev = vert ? "ArrowUp" : "ArrowLeft";
+			const next = vert ? "ArrowDown" : "ArrowRight";
+			if (![prev, next, "Home", "End"].includes(evt.key)) return;
+			const items = Array.from(container.querySelectorAll(selector)).filter(
+				(x) => !x.disabled && !x.hidden,
+			);
+			if (!items.length) return;
+			const idx = items.indexOf(document.activeElement);
+			evt.preventDefault();
+			let target = 0;
+			if (evt.key === "Home") target = 0;
+			else if (evt.key === "End") target = items.length - 1;
+			else if (idx < 0) target = 0;
+			else target = (idx + (evt.key === next ? 1 : -1) + items.length) % items.length;
+			items[target].focus();
+		});
+	}
+
 	window.PolyAPI = {
 		el,
+		getMeta,
 		showError,
 		apiGet,
 		apiPost,
+		apiShutdown,
 		isSafeLoopbackUrl,
 		copyText,
 		mount,
 		box,
 		button,
+		bindRovingKeys,
 	};
 })();

@@ -45,7 +45,7 @@ help:
 	_ui_help_cmd "hooks"            "Configura e aplica permissões canônicas em .githooks"; \
 	_ui_help_sec "Ciclo de Desenvolvimento:"; \
 	_ui_help_cmd "doctor"           "Diagnostica QEMU, acelerador de hardware e ferramentas locais"; \
-	_ui_help_cmd "web"              "Inicia a Web UI local do PolyCTF em 127.0.0.1:8787"; \
+	_ui_help_cmd "web"              "Inicia a Web UI local do PolyCTF em 127.0.0.1:7331"; \
 	_ui_help_cmd "dev"              "Alias para web (servidor local de desenvolvimento)"; \
 	_ui_help_cmd "build"            "Compila o alvo C11 da trilha piloto para validacao local"; \
 	_ui_help_sec "Qualidade & Validação:"; \
@@ -124,6 +124,9 @@ actions-cancel:
 ### ================================
 doctor:
 	$(PY) -m polyctf doctor
+
+play:
+	$(PY) -m polyctf play
 
 web:
 	$(PY) -m polyctf web

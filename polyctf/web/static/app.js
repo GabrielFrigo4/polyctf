@@ -1,7 +1,7 @@
 (() => {
 	"use strict";
 
-	const { el, box, button, apiGet, showError } = window.PolyAPI;
+	const { el, box, button, apiGet, getMeta, apiShutdown, showError } = window.PolyAPI;
 	const { register, navigate, start } = window.PolyRouter;
 
 	const OS_FALLBACK = [
@@ -19,11 +19,10 @@
 		return button(label || "← Menu", "btn-ghost", () => navigate("#menu"));
 	}
 
-	/** Render a delegated academy/prologue module or a notice when absent. */
 	function delegate(ns, title) {
-		return (container) => {
+		return (container, params) => {
 			if (window[ns] && typeof window[ns].render === "function")
-				return window[ns].render(container);
+				return window[ns].render(container, params || {});
 			container.append(
 				box(
 					"section",
@@ -37,62 +36,58 @@
 		};
 	}
 
-	async function renderAlmanac(container) {
-		const store = window.PolyStore;
-		const tracks = (await store.loadTracks(null)).filter((t) => t.has_almanac);
-		const select = el("select", {
-			class: "select",
-			id: "almanac-track",
-			"aria-label": "Trilha",
+	function wireTopbar() {
+		const port = getMeta("polyctf-port");
+		const addr = document.getElementById("topbar-addr");
+		if (addr && port) addr.textContent = `127.0.0.1:${port}`;
+		const btn = document.getElementById("shutdown-topbar");
+		if (!btn) return;
+		let armed = false;
+		btn.addEventListener("click", async () => {
+			if (!armed) {
+				armed = true;
+				btn.textContent = "Confirmar?";
+				setTimeout(() => {
+					armed = false;
+					btn.textContent = "Encerrar";
+				}, 4000);
+				return;
+			}
+			await apiShutdown();
 		});
-		tracks.forEach((t) => select.append(el("option", { value: t.id }, `${t.codename}`)));
-		const slot = el("div", { class: "almanac-slot" });
-		const show = () => {
-			const t = tracks.find((x) => x.id === select.value);
-			slot.replaceChildren(
-				t
-					? window.PolyOpsIntel.almanacPanel(t)
-					: el("p", { class: "muted" }, "Nenhum almanaque disponível."),
-			);
-		};
-		select.addEventListener("change", show);
-		container.append(
-			box(
-				"section",
-				{ class: "screen" },
-				box("header", { class: "screen-head" }, back(), el("h1", null, "Almanaque")),
-				box("div", { class: "card" }, select, slot),
-			),
-		);
-		show();
 	}
 
-	async function renderOptions(container) {
-		const doctor = await apiGet("/api/doctor").catch(() => ({}));
-		const info = el(
-			"p",
-			{ class: "muted" },
-			`Host: ${doctor.host_os || "?"} · Aceleração: ${doctor.accel || "?"} · ${doctor.ready ? "Pronto" : "Dry-Run"}`,
-		);
-		const theme = button("Alternar tema claro/escuro", "", () =>
-			window.PolyStore.toggleTheme(),
-		);
-		const reset = button("Esquecer última operação", "btn-warn", () => {
-			window.PolyStore.clearLastOp();
-			reset.textContent = "Esquecida";
+	function wireEscapeNavigation() {
+		document.addEventListener("keydown", (evt) => {
+			if (evt.key !== "Escape") return;
+			const tag = (document.activeElement && document.activeElement.tagName) || "";
+			if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+			const drawer = document.getElementById("attackbox-panel");
+			if (drawer && !drawer.hidden) {
+				drawer.hidden = true;
+				const toggle = document.getElementById("attackbox-toggle");
+				if (toggle) toggle.focus();
+				return;
+			}
+			const raw = window.location.hash.replace(/^#/, "");
+			if (!raw || raw === "menu") return;
+			if (raw.startsWith("op/")) {
+				const parts = raw.split("/");
+				navigate(`#lobby/${parts[1] || ""}`);
+			} else if (raw.startsWith("lobby/")) {
+				navigate("#select/campaign");
+			} else if (raw === "prologue") {
+				navigate("#academy");
+			} else {
+				navigate("#menu");
+			}
 		});
-		container.append(
-			box(
-				"section",
-				{ class: "screen" },
-				box("header", { class: "screen-head" }, back(), el("h1", null, "Opções")),
-				box("div", { class: "card" }, info, theme, reset),
-			),
-		);
 	}
 
 	async function init() {
 		window.PolyStore.applyTheme();
+		wireTopbar();
+		wireEscapeNavigation();
 		const cat = await apiGet("/api/catalog").catch(() => null);
 		const extra = cat && Array.isArray(cat.vm_oses) ? cat.vm_oses : [];
 		window.PolyAttackBox.initAttackBox([...new Set([...OS_FALLBACK, ...extra])]);
@@ -100,10 +95,11 @@
 		register("select/:kind", (c, p) => window.PolySelect.render(c, p));
 		register("lobby/:trackId", (c, p) => window.PolyLobby.render(c, p));
 		register("op/:trackId/:osId/:level", (c, p) => window.PolyOps.render(c, p));
-		register("academy", delegate("PolyAcademy", 'Academia "Sun Tzu"'));
-		register("prologue", delegate("PolyPrologue", "Prólogo"));
-		register("almanac", renderAlmanac);
-		register("options", renderOptions);
+		register("academy", delegate("PolyAcademy", "Academia PolyCTF"));
+		register("prologue", delegate("PolyPrologue", "Jornada 0: Sun Tzu"));
+		register("almanac/:term", delegate("PolyAlmanac", "Almanaque"));
+		register("almanac", delegate("PolyAlmanac", "Almanaque"));
+		register("options", delegate("PolyOptions", "Opções"));
 		document.addEventListener("poly:route", (evt) => {
 			showError("");
 			window.PolyAttackBox.setToggleVisible(evt.detail.path.startsWith("op/"));

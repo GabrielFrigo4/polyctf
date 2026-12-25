@@ -13,13 +13,16 @@
 			<a class="brand" href="#menu">
 				<span class="brand-dot" aria-hidden="true"></span>
 				<strong>PolyCTF</strong>
-				<span class="badge">127.0.0.1</span>
+				<span id="topbar-addr" class="badge">127.0.0.1</span>
 			</a>
 			<div class="topbar-actions">
 				<button id="attackbox-toggle" type="button" class="btn" hidden>
 					AttackBox
 				</button>
-				<span id="doctor-pill" class="pill">Doctor: ...</span>
+				<span id="doctor-pill" class="pill">Diagnóstico: ...</span>
+				<button id="shutdown-topbar" type="button" class="btn btn-ghost">
+					Encerrar
+				</button>
 			</div>
 		</header>
 
@@ -35,19 +38,19 @@
 					<select
 						id="ab-os-select"
 						class="select select-compact"
-						aria-label="SO da AttackBox"
+						aria-label="Sistema operacional da AttackBox"
 					></select>
 					<select
 						id="ab-mode-select"
 						class="select select-compact"
 						aria-label="Modo da AttackBox"
 					>
-						<option value="vm">VM</option>
+						<option value="vm">Máquina Virtual</option>
 						<option value="container">Container</option>
 					</select>
 					<label class="toggle">
 						<input id="ab-dry-run" type="checkbox" checked />
-						<span>Dry-Run</span>
+						<span>Simulação</span>
 					</label>
 					<button id="ab-up-btn" type="button" class="btn btn-primary">Subir</button>
 					<button id="ab-down-btn" type="button" class="btn">Parar</button>
@@ -66,7 +69,9 @@
 		<script src="/store.js" defer></script>
 		<script src="/router.js" defer></script>
 		<script src="/attackbox.js" defer></script>
+		<script src="/glossary_data.js" defer></script>
 		<script src="/academy_data_core.js" defer></script>
+		<script src="/academy_data_m0.js" defer></script>
 		<script src="/academy_data_m1.js" defer></script>
 		<script src="/academy_data_m2.js" defer></script>
 		<script src="/academy_data_m3.js" defer></script>
@@ -74,12 +79,18 @@
 		<script src="/academy_data_m5.js" defer></script>
 		<script src="/academy_svg.js" defer></script>
 		<script src="/academy.js" defer></script>
+		<script src="/prologue_vfs.js" defer></script>
+		<script src="/prologue_shell.js" defer></script>
+		<script src="/prologue_cmds_core.js" defer></script>
+		<script src="/prologue_cmds_sys.js" defer></script>
 		<script src="/prologue_data.js" defer></script>
 		<script src="/prologue_fsm.js" defer></script>
 		<script src="/prologue.js" defer></script>
 		<script src="/ui_menu.js" defer></script>
 		<script src="/ui_select.js" defer></script>
 		<script src="/ui_lobby.js" defer></script>
+		<script src="/ui_almanac.js" defer></script>
+		<script src="/ui_options.js" defer></script>
 		<script src="/ui_ops_intel.js" defer></script>
 		<script src="/ui_ops_hq.js" defer></script>
 		<script src="/ui_ops.js" defer></script>

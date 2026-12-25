@@ -9,6 +9,12 @@ style = "specialized"
 summary = "Trilha assinatura do NetBSD cobrindo PaX MPROTECT/ASLR/Segvguard, Veriexec, npf e conceitos de rump kernel."
 supported_oses = ["netbsd"]
 
+mode = "track"
+difficulty = "hard"
+focus = ["os", "binary"]
+host_os = "any"
+unlock_writeup_on_solve = true
+
 [flags]
 dynamic_dir = "/var/lib/polyctf"
 env_override = "POLYCTF_FLAG_DIR"
@@ -19,7 +25,6 @@ title = "Controles PaX (MPROTECT, ASLR, Segvguard)"
 category = "binary"
 port = 8303
 points = 150
-mode = "micro"
 flag_file = "flag1.txt"
 briefing = "Inspecione flags PaX do binario de teste via paxctl e observe como MPROTECT e ASLR restringem memoria."
 hints = ["Compare saidas de sysctl security.pax e paxctl -v.", "Observe o efeito de Segvguard em falhas repetidas."]
@@ -32,7 +37,6 @@ title = "Integridade com Veriexec"
 category = "host"
 port = 22
 points = 200
-mode = "micro"
 flag_file = "flag2.txt"
 briefing = "Audite as assinaturas configuradas em /etc/signatures e valide o comportamento do kernel ao alterar artefatos protegidos."
 hints = ["Verifique veriexecctl query e o nivel strict configurado em sysctl.", "Identifique scripts ou binarios fora da lista de integridade."]
@@ -45,7 +49,6 @@ title = "Filtragem com npf & Arquitetura rump"
 category = "network"
 port = 22
 points = 250
-mode = "integrated"
 flag_file = "flag3.txt"
 briefing = "Revise grupos em /etc/npf.conf e compare o isolamento de um componente executado via rump kernel."
 hints = ["Use npfctl validate e npfctl show.", "Observe como servicos rump reduzem superficie no kernel principal."]

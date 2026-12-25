@@ -2,19 +2,37 @@
 
 from __future__ import annotations
 
+import hmac
 import json
+import os
+import secrets
+import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from polyctf import __version__
 from polyctf.core import hq_operator
+from polyctf.core.catalog import (
+    CONTENT_CLASSES,
+    DIFFICULTY_LABELS,
+    INFRA_TAXONOMY,
+    OS_ROLE_CATALOG,
+    RUNTIME_TAXONOMY,
+)
 from polyctf.core.engine import PolyCTFEngine
+from polyctf.core.importer import import_declarative_package
+from polyctf.core.tracks import read_track_intro
 from polyctf.core.images import load_image_catalog
 from polyctf.core.security import PolyCTFSecurityError, ensure_loopback_host, validate_port
+from polyctf.web.daemon import clear_web_state, write_web_state
 
+DEFAULT_WEB_PORT = 7331
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+ARTICLES_DIR = Path(__file__).resolve().parent / "articles"
+ACADEMY_ARTICLES = frozenset({"m0", "m1", "m2", "m3", "m4", "m5"})
 STATIC_FILES = frozenset(
     {
         "index.html",
@@ -25,7 +43,9 @@ STATIC_FILES = frozenset(
         "store.js",
         "router.js",
         "attackbox.js",
+        "glossary_data.js",
         "academy_data_core.js",
+        "academy_data_m0.js",
         "academy_data_m1.js",
         "academy_data_m2.js",
         "academy_data_m3.js",
@@ -33,12 +53,18 @@ STATIC_FILES = frozenset(
         "academy_data_m5.js",
         "academy_svg.js",
         "academy.js",
+        "prologue_vfs.js",
+        "prologue_shell.js",
+        "prologue_cmds_core.js",
+        "prologue_cmds_sys.js",
         "prologue_data.js",
         "prologue_fsm.js",
         "prologue.js",
         "ui_menu.js",
         "ui_select.js",
         "ui_lobby.js",
+        "ui_almanac.js",
+        "ui_options.js",
         "ui_ops_intel.js",
         "ui_ops_hq.js",
         "ui_ops.js",
@@ -62,12 +88,13 @@ CSP_HEADER = (
 class PolyCTFHTTPServer(ThreadingHTTPServer):
     """ThreadingHTTPServer bound strictly to 127.0.0.1 holding a PolyCTFEngine."""
 
-    allow_reuse_address = True
+    allow_reuse_address = os.name != "nt"
 
     def __init__(self, port: int, engine: PolyCTFEngine, bind_host: str = "127.0.0.1") -> None:
         host = ensure_loopback_host(bind_host)
         clean_port = 0 if port == 0 else validate_port(port, "port")
         self.engine = engine
+        self.shutdown_token = secrets.token_urlsafe(32)
         super().__init__((host, clean_port), PolyCTFHandler)
 
     @property
@@ -101,12 +128,30 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         if self.headers.get("X-PolyCTF-Request") != "1":
             self._send_json(HTTPStatus.FORBIDDEN, {"error": "Missing X-PolyCTF-Request header"})
             return False
+        fetch_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if fetch_site and fetch_site not in ("same-origin", "none"):
+            self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden Sec-Fetch-Site"})
+            return False
         origin = self.headers.get("Origin")
         if origin:
             parsed = urlparse(origin)
             if parsed.scheme != "http" or parsed.netloc.lower() not in self._allowed_hosts():
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden Origin"})
                 return False
+        return True
+
+    def _check_shutdown_token(self) -> bool:
+        referer = self.headers.get("Referer")
+        if referer and not self.headers.get("Origin"):
+            parsed = urlparse(referer)
+            if parsed.scheme != "http" or parsed.netloc.lower() not in self._allowed_hosts():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden Referer"})
+                return False
+        supplied = (self.headers.get("X-PolyCTF-Shutdown-Token") or "").strip()
+        expected = self.server.shutdown_token
+        if not supplied or not hmac.compare_digest(supplied, expected):
+            self._send_json(HTTPStatus.FORBIDDEN, {"error": "Invalid shutdown token"})
+            return False
         return True
 
     def _send_security_headers(self) -> None:
@@ -135,12 +180,23 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Asset not found"})
             return
         data = target.read_bytes()
+        cache_ctrl = "no-cache"
+        if filename == "index.html":
+            text = data.decode("utf-8")
+            meta_tag = (
+                f'<meta name="polyctf-shutdown-token" content="{self.server.shutdown_token}" />'
+                f'\n    <meta name="polyctf-port" content="{self.server.bound_port}" />'
+            )
+            if "</head>" in text:
+                text = text.replace("</head>", f"    {meta_tag}\n  </head>", 1)
+            data = text.encode("utf-8")
+            cache_ctrl = "no-store"
         ctype = CONTENT_TYPES.get(target.suffix, "application/octet-stream")
         self.send_response(int(HTTPStatus.OK))
         self._send_security_headers()
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", cache_ctrl)
         self.end_headers()
         if not getattr(self, "_head_only", False):
             self.wfile.write(data)
@@ -177,29 +233,83 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
             self._send_static(path.lstrip("/"))
             return
         try:
+            if path.startswith("/api/academy/article/"):
+                art_id = path[len("/api/academy/article/"):].strip("/")
+                if art_id not in ACADEMY_ARTICLES:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Article not found"})
+                    return
+                art_path = (ARTICLES_DIR / f"{art_id}.md").resolve()
+                if not art_path.is_relative_to(ARTICLES_DIR.resolve()) or not art_path.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Article not found"})
+                    return
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "id": art_id,
+                        "filename": f"{art_id}.md",
+                        "content": art_path.read_text(encoding="utf-8"),
+                    },
+                )
+                return
+            if path == "/api/health":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "app": "polyctf",
+                        "pid": os.getpid(),
+                        "port": self.server.bound_port,
+                        "version": __version__,
+                    },
+                )
+                return
             if path == "/api/doctor":
                 self._send_json(HTTPStatus.OK, self.server.engine.run_doctor())
                 return
             if path == "/api/catalog":
                 self._send_json(HTTPStatus.OK, self.server.engine.get_catalog())
                 return
+            if path == "/api/taxonomy":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "os_roles": {k: list(v) for k, v in OS_ROLE_CATALOG.items()},
+                        "runtimes": list(RUNTIME_TAXONOMY),
+                        "infra": INFRA_TAXONOMY,
+                        "difficulties": DIFFICULTY_LABELS,
+                        "content_classes": list(CONTENT_CLASSES),
+                    },
+                )
+                return
             if path == "/api/tracks":
                 section = query.get("section", [None])[0]
                 os_id = query.get("os_id", [None])[0]
                 host_os = query.get("host_os", [None])[0]
                 mode = query.get("mode", [None])[0]
+                difficulty = query.get("difficulty", [None])[0]
+                focus = query.get("focus", [None])[0]
                 catalog = {k: v.to_dict() for k, v in load_image_catalog().items()}
                 tracks = [
                     t.to_dict()
                     for t in self.server.engine.list_tracks(
-                        section=section, os_id=os_id, host_os=host_os, mode=mode
+                        section=section,
+                        os_id=os_id,
+                        host_os=host_os,
+                        mode=mode,
+                        difficulty=difficulty,
+                        focus=focus,
                     )
                 ]
                 self._send_json(HTTPStatus.OK, {"tracks": tracks, "os_catalog": catalog})
                 return
             if path.startswith("/api/tracks/"):
-                track_id = path[len("/api/tracks/") :].strip("/")
-                self._send_json(HTTPStatus.OK, self.server.engine.get_track(track_id).to_dict())
+                tail = path[len("/api/tracks/") :].strip("/")
+                if tail.endswith("/intro"):
+                    tid = tail[: -len("/intro")].strip("/")
+                    trk = self.server.engine.get_track(tid)
+                    self._send_json(HTTPStatus.OK, {"track_id": trk.track_id, "content": read_track_intro(trk)})
+                    return
+                self._send_json(HTTPStatus.OK, self.server.engine.get_track(tail).to_dict())
                 return
             if path.startswith("/api/compare/"):
                 track_id = path[len("/api/compare/") :].strip("/")
@@ -257,12 +367,34 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
     def do_POST(self) -> None:
-        """Handle CSRF-protected VM/container lifecycle, AttackBox, and flag mutations."""
+        """Handle CSRF-protected VM/container lifecycle, smoke test, shutdown, and flag mutations."""
         if not self._check_host() or not self._check_csrf():
             return
         path = urlparse(self.path).path
         try:
+            if path == "/api/packages/import":
+                body = self._read_json_body()
+                src = str(body.get("source", "")).strip()
+                if not src:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Missing source path"})
+                    return
+                dest_dir = self.server.engine.user_tracks_dir
+                spec = import_declarative_package(src, dest_dir)
+                if hasattr(self.server.engine, "reload_tracks"):
+                    self.server.engine.reload_tracks()
+                self._send_json(HTTPStatus.OK, {"ok": True, "track": spec.to_dict()})
+                return
+            if path == "/api/shutdown":
+                if not self._check_shutdown_token():
+                    return
+                self._send_json(HTTPStatus.OK, {"ok": True, "status": "shutting_down"})
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
+                return
             body = self._read_json_body()
+            if path == "/api/doctor/smoke":
+                timeout = float(body.get("timeout_sec", 5.0))
+                self._send_json(HTTPStatus.OK, self.server.engine.run_doctor_smoke(timeout_sec=timeout))
+                return
             if path == "/api/vm/up":
                 res = self.server.engine.up_vm(
                     track_id=str(body.get("track_id", "")),
@@ -346,20 +478,43 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
 
 def create_web_server(
     engine: PolyCTFEngine | None = None,
-    port: int = 8787,
+    port: int = DEFAULT_WEB_PORT,
     bind_host: str = "127.0.0.1",
+    fallback_ephemeral: bool = False,
 ) -> PolyCTFHTTPServer:
     """Create a configured loopback-only PolyCTFHTTPServer instance."""
-    return PolyCTFHTTPServer(port=port, engine=engine or PolyCTFEngine(), bind_host=bind_host)
+    eng = engine or PolyCTFEngine()
+    try:
+        return PolyCTFHTTPServer(port=port, engine=eng, bind_host=bind_host)
+    except OSError:
+        if fallback_ephemeral and port != 0:
+            return PolyCTFHTTPServer(port=0, engine=eng, bind_host=bind_host)
+        raise
 
 
-def run_web_server(engine: PolyCTFEngine | None = None, port: int = 8787) -> None:
-    """Start the local PolyCTF Web UI server until interrupted."""
-    server = create_web_server(engine=engine, port=port, bind_host="127.0.0.1")
-    print(f"PolyCTF Web UI listening at http://127.0.0.1:{server.bound_port} (Ctrl+C to stop)")
+def run_web_server(
+    engine: PolyCTFEngine | None = None,
+    port: int = DEFAULT_WEB_PORT,
+    record_state: bool = False,
+    open_browser: bool = False,
+) -> None:
+    """Start the local PolyCTF Web UI server until interrupted or /api/shutdown."""
+    import webbrowser
+
+    server = create_web_server(
+        engine=engine, port=port, bind_host="127.0.0.1", fallback_ephemeral=True
+    )
+    url = f"http://127.0.0.1:{server.bound_port}"
+    if record_state:
+        write_web_state(server.bound_port, server.shutdown_token)
+    print(f"PolyCTF Web UI listening at {url} (Ctrl+C to stop)", flush=True)
+    if open_browser:
+        webbrowser.open(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+        if record_state:
+            clear_web_state(expected_pid=os.getpid())

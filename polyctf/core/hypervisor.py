@@ -144,7 +144,10 @@ def detect_host_accel(qemu_bin: str | None = None) -> tuple[str, str]:
         if "hvf" in supported and arch in ("x86_64", "amd64"):
             return ("hvf", "host")
     elif plat == "win32":
-        if "whpx" in supported:
+        override = (os.environ.get("POLYCTF_WIN_ACCEL") or os.environ.get("SHELL_WIN_VM_BACKEND") or "").strip().lower()
+        if override == "tcg":
+            return ("tcg", "max")
+        if override == "whpx" or "whpx" in supported:
             return ("whpx,kernel-irqchip=off", "max")
     elif plat.startswith("netbsd"):
         if "nvmm" in supported and os.path.exists("/dev/nvmm") and os.access("/dev/nvmm", os.R_OK | os.W_OK):
@@ -168,11 +171,20 @@ def locate_ovmf_vars() -> Path | None:
     return None
 
 
-def _probe_windows_virtualization() -> dict[str, bool]:
-    """Probe Hyper-V, Hyper-V Administrators group (S-1-5-32-578), and WSL2 without Admin."""
-    vmms_path = Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32" / "vmms.exe"
-    hyperv_installed = vmms_path.is_file()
+def _probe_windows_virtualization(qemu_bin: str | None = None) -> dict[str, bool]:
+    """Probe Hyper-V, WHPX (Windows Home/Pro), WSL2, VirtualBox, and VMware without Admin."""
+    sys32 = Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32"
+    hyperv_installed = (sys32 / "vmms.exe").is_file()
+    whpx_dll_present = (sys32 / "WinHvPlatform.dll").is_file()
+    whpx_qemu_compiled = "whpx" in _probe_qemu_accels(qemu_bin or detect_qemu_binary())
     wsl_available = bool(shutil.which("wsl"))
+    vbox_available = bool(shutil.which("VBoxManage")) or (
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+        / "Oracle"
+        / "VirtualBox"
+        / "VBoxManage.exe"
+    ).is_file()
+    vmware_available = bool(shutil.which("vmrun"))
     hyperv_admin_group = False
     if shutil.which("whoami"):
         try:
@@ -191,7 +203,11 @@ def _probe_windows_virtualization() -> dict[str, bool]:
     return {
         "hyperv_installed": hyperv_installed,
         "hyperv_admin_group": hyperv_admin_group,
+        "whpx_dll_present": whpx_dll_present,
+        "whpx_qemu_compiled": whpx_qemu_compiled,
         "wsl_available": wsl_available,
+        "vbox_available": vbox_available,
+        "vmware_available": vmware_available,
     }
 
 
@@ -214,15 +230,25 @@ def doctor() -> dict[str, Any]:
     notes: list[str] = []
     windows_virt: dict[str, bool] | None = None
     if sys.platform == "win32":
-        windows_virt = _probe_windows_virtualization()
+        windows_virt = _probe_windows_virtualization(qemu_name)
         runtimes["wsl"] = windows_virt["wsl_available"]
         runtimes["hyperv"] = windows_virt["hyperv_installed"]
+        runtimes["whpx"] = windows_virt["whpx_dll_present"]
+        runtimes["virtualbox"] = windows_virt["vbox_available"]
         if windows_virt["hyperv_installed"] and not windows_virt["hyperv_admin_group"]:
             notes.append(
                 "Hyper-V detected; add user to Hyper-V Administrators (S-1-5-32-578) for unprivileged use."
             )
         elif windows_virt["hyperv_installed"] and windows_virt["hyperv_admin_group"]:
             notes.append("Hyper-V ready without elevation (member of S-1-5-32-578).")
+        elif windows_virt["whpx_dll_present"]:
+            notes.append(
+                "Windows Home/Pro: Hyper-V completo ausente; QEMU+WHPX disponível via WinHvPlatform.dll."
+            )
+        else:
+            notes.append(
+                "Ative o recurso Windows Hypervisor Platform (HypervisorPlatform) para acelerar QEMU no Windows Home/Pro."
+            )
     if sys.platform.startswith("freebsd"):
         for tool in ("bhyve", "bastille", "lxc", "fbc"):
             runtimes[tool] = bool(shutil.which(tool))

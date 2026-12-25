@@ -1,0 +1,2 @@
+service=telemetry-agent user=root mode=0644 config=/etc/watch/agent.conf
+endpoint=/api/units?unit=<nome>

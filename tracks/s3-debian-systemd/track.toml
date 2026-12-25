@@ -9,6 +9,12 @@ style = "specialized"
 summary = "Trilha assinatura do Debian cobrindo sandboxing de unidades systemd, AppArmor e Linux capabilities."
 supported_oses = ["debian"]
 
+mode = "track"
+difficulty = "medium"
+focus = ["os"]
+host_os = "any"
+unlock_writeup_on_solve = true
+
 [flags]
 dynamic_dir = "/var/lib/polyctf"
 env_override = "POLYCTF_FLAG_DIR"
@@ -19,7 +25,6 @@ title = "Hardening de Unidades systemd"
 category = "host"
 port = 22
 points = 150
-mode = "micro"
 flag_file = "flag1.txt"
 briefing = "Audite a unidade de servico com systemd-analyze security e identifique diretivas de isolamento ausentes."
 hints = ["Verifique ProtectSystem, PrivateTmp, NoNewPrivileges e CapabilityBoundingSet."]
@@ -32,7 +37,6 @@ title = "Perfis AppArmor (Complain vs Enforce)"
 category = "isolation"
 port = 22
 points = 200
-mode = "micro"
 flag_file = "flag2.txt"
 briefing = "Compare o perfil AppArmor do servico e identifique regras de caminho ou execucao amplas demais."
 hints = ["Inspecione aa-status e os perfis em /etc/apparmor.d/."]
@@ -45,7 +49,6 @@ title = "Linux Capabilities & Superficie Minima"
 category = "hardening"
 port = 8306
 points = 250
-mode = "integrated"
 flag_file = "flag3.txt"
 briefing = "Revise capabilities atribuidas ao binario de suporte via getcap e proponha o conjunto minimo funcional."
 hints = ["Compare capabilities efetivas do processo em /proc/<pid>/status com o minimo exigido."]

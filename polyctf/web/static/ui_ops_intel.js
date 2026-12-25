@@ -1,224 +1,220 @@
 (() => {
 	"use strict";
 
-	const { el, box, button, apiGet } = window.PolyAPI;
-	const { navigate } = window.PolyRouter;
+	const { el, box, button, api, bindRovingKeys } = window.PolyAPI;
+	const { createDocView } = window.PolyMD;
 
-	async function lazy(panel, fn) {
-		panel.replaceChildren(el("p", { class: "muted" }, "Carregando..."));
-		try {
-			panel.replaceChildren(await fn());
-		} catch (err) {
-			panel.replaceChildren(el("p", { class: "muted" }, err.message));
-		}
-	}
-
-	function table(head, rows) {
-		const t = el("table", { class: "matrix" });
-		t.append(
-			box(
-				"thead",
-				null,
-				box("tr", null, ...head.map((h) => el("th", { scope: "col" }, h))),
-			),
-		);
-		t.append(box("tbody", null, ...rows));
-		return box("div", { class: "table-wrap" }, t);
-	}
-
-	async function compareView(track) {
-		const data = await apiGet(`/api/compare/${encodeURIComponent(track.id)}`);
-		const ids = data.os_ids || [];
-		const rows = (data.levels || []).map((r) =>
-			box(
-				"tr",
-				null,
-				el("td", null, `L${r.level} ${r.title}`),
-				...ids.map((id) => el("td", null, ((r.os_data || {})[id] || {}).note || "-")),
-			),
-		);
-		return table(["Nível", ...ids], rows);
-	}
-
-	function matrixView(track, osId) {
-		const store = window.PolyStore;
-		const oses = track.supported_oses || [];
-		const rows = (track.levels || []).map((l) =>
-			box(
-				"tr",
-				null,
-				el("td", null, `L${l.number} ${l.title}`),
-				...oses.map((id) => {
-					const solved = store.isSolved(track.id, id, l.number);
-					const cls = `btn cell-btn${solved ? " pill-ok" : ""}${id === osId ? " btn-active" : ""}`;
-					return box(
-						"td",
-						null,
-						button(solved ? "OK" : "Abrir", cls, () =>
-							navigate(`#op/${track.id}/${id}/${l.number}`),
-						),
-					);
-				}),
-			),
-		);
-		return box(
-			"div",
-			null,
-			el("h3", null, "Matriz BinExp"),
-			table(["Nível", ...oses], rows),
-		);
-	}
-
-	function briefingPanel(track, level, osId) {
-		const panel = box(
-			"div",
-			{ class: "intel-body" },
-			el("p", null, level.briefing),
-			el("h3", null, "O que muda neste SO?"),
-			el(
-				"div",
-				{ class: "diff-box" },
-				(level.os_notes && level.os_notes[osId]) ||
-					"Sem notas específicas para este SO.",
-			),
-		);
-		const slot = el("div", { class: "compare-slot" });
-		const cmp = button("Comparar SOs", "", () => {
-			if (slot.childElementCount) return slot.replaceChildren();
-			lazy(slot, () => compareView(track));
+	function levelsTable(track, solvedKeys, osId) {
+		const rows = (track.levels || []).map((lv) => {
+			const done = solvedKeys.has(`${track.id}:${osId}:${lv.number}`);
+			const status = done
+				? el("span", { class: "badge ok" }, "Resolvido")
+				: el("span", { class: "badge" }, "Aberto");
+			return el("tr", {}, [
+				el("td", {}, `L${lv.number}`),
+				el("td", {}, lv.name || ""),
+				el("td", {}, lv.category || ""),
+				el("td", {}, String(lv.port || "")),
+				el("td", {}, String(lv.points || 0)),
+				el("td", {}, [status]),
+			]);
 		});
-		panel.append(cmp, slot);
-		if (track.section === "binexp") panel.append(matrixView(track, osId));
-		return panel;
+		const table = el("table", { class: "matrix" }, [
+			el("thead", {}, [
+				el("tr", {}, [
+					el("th", {}, "Nível"),
+					el("th", {}, "Nome"),
+					el("th", {}, "Categoria"),
+					el("th", {}, "Porta"),
+					el("th", {}, "Pts"),
+					el("th", {}, "Status"),
+				]),
+			]),
+			el("tbody", {}, rows),
+		]);
+		return el("div", { class: "table-wrap" }, [table]);
 	}
 
-	async function dossierPanel(track) {
-		if (!track.has_dossier) return el("p", { class: "muted" }, "Sem dossiê.");
-		const data = await apiGet(`/api/dossier/${encodeURIComponent(track.id)}`);
-		return el("pre", { class: "doc" }, data.content || "Dossiê vazio.");
+	function briefingPanel(track, solvedKeys, osId) {
+		const wrap = box("intel-body");
+		wrap.appendChild(el("p", { class: "lead" }, track.description || "Sem descrição."));
+		wrap.appendChild(levelsTable(track, solvedKeys, osId));
+		return wrap;
+	}
+
+	function dossierPanel(track) {
+		const wrap = box("intel-body");
+		if (!track.has_dossier) {
+			wrap.appendChild(el("p", { class: "muted" }, "Esta operação não possui dossiê narrativo."));
+			return wrap;
+		}
+		const holder = box("md-slot", [el("p", { class: "muted" }, "Carregando dossiê...")]);
+		wrap.appendChild(holder);
+		api(`/api/dossier/${encodeURIComponent(track.id)}`)
+			.then((data) => {
+				holder.replaceChildren(
+					createDocView(data.content || "", { emptyText: "Dossiê vazio.", initialMode: "formatted" }),
+				);
+			})
+			.catch((err) => {
+				holder.replaceChildren(el("p", { class: "muted" }, `Erro ao carregar dossiê: ${err.message}`));
+			});
+		return wrap;
 	}
 
 	function leaksPanel(track) {
+		const wrap = box("intel-body");
 		const files = track.leak_files || [];
-		if (!files.length) return el("p", { class: "muted" }, "Sem leaks.");
-		return box(
-			"ul",
-			{ class: "leak-list" },
-			...files.map((f) =>
-				box(
-					"li",
-					null,
-					el(
-						"a",
-						{
-							href: `/api/leaks/${encodeURIComponent(track.id)}/${encodeURIComponent(f)}`,
-							download: f,
-							rel: "noopener noreferrer",
-						},
-						f,
-					),
-				),
-			),
-		);
+		if (!files.length) {
+			wrap.appendChild(el("p", { class: "muted" }, "Nenhum artefato vazado para esta operação."));
+			return wrap;
+		}
+		const bar = box("pill-row");
+		const viewer = el("pre", { class: "doc" }, "Selecione um arquivo acima.");
+		const load = (name) => {
+			viewer.textContent = `Carregando ${name}...`;
+			api(`/api/leaks/${encodeURIComponent(track.id)}?file=${encodeURIComponent(name)}`)
+				.then((data) => { viewer.textContent = data.content || ""; })
+				.catch((err) => { viewer.textContent = `Erro: ${err.message}`; });
+		};
+		files.forEach((name, idx) => {
+			const pill = button(name, () => {
+				bar.querySelectorAll(".pill").forEach((p) => p.classList.remove("active"));
+				pill.classList.add("active");
+				load(name);
+			}, `pill${idx === 0 ? " active" : ""}`);
+			bar.appendChild(pill);
+		});
+		wrap.append(bar, viewer);
+		load(files[0]);
+		return wrap;
 	}
 
-	/** Build the multi-volume almanac panel for a track. */
-	function almanacPanel(track) {
-		const wrap = el("div", { class: "almanac" });
-		const body = el("pre", { class: "doc" });
-		const nav = el("div", { class: "badge-row", role: "group", "aria-label": "Volumes" });
-		const load = async (vol) => {
-			const q = vol ? `?volume=${encodeURIComponent(vol)}` : "";
-			try {
-				const data = await apiGet(`/api/almanac/${encodeURIComponent(track.id)}${q}`);
-				body.textContent = data.content || "Almanaque vazio.";
-				nav.querySelectorAll("button").forEach((b) =>
-					b.classList.toggle("btn-active", b.dataset.vol === (data.volume || "")),
-				);
-			} catch (err) {
-				body.textContent = err.message;
-			}
+	function almanacPanel(track, opts) {
+		const options = opts || {};
+		const wrap = box("intel-body");
+		if (!track.has_almanac) {
+			wrap.appendChild(el("p", { class: "muted" }, "Esta operação não possui almanaque próprio."));
+			return wrap;
+		}
+		const topRow = box("row");
+		const bar = box("pill-row");
+		topRow.appendChild(bar);
+		if (!options.hideGlobalLink) {
+			topRow.appendChild(
+				button(
+					"Abrir no Almanaque global",
+					() => window.PolyRouter && window.PolyRouter.navigate(`#almanac/manual/${encodeURIComponent(track.id)}`),
+					"btn btn-sm",
+				),
+			);
+		}
+		const holder = box("md-slot", [el("p", { class: "muted" }, "Carregando almanaque...")]);
+		const load = (vol) => {
+			const qs = vol ? `?volume=${encodeURIComponent(vol)}` : "";
+			holder.replaceChildren(el("p", { class: "muted" }, "Carregando volume..."));
+			api(`/api/almanac/${encodeURIComponent(track.id)}${qs}`)
+				.then((data) => {
+					const vols = data.volumes || [];
+					if (!bar.childElementCount && vols.length > 1) {
+						vols.forEach((v, idx) => {
+							const pill = button(v.replace(/\.md$/i, ""), () => {
+								bar.querySelectorAll(".pill").forEach((p) => p.classList.remove("active"));
+								pill.classList.add("active");
+								load(v);
+							}, `pill${idx === 0 ? " active" : ""}`);
+							bar.appendChild(pill);
+						});
+					}
+					holder.replaceChildren(
+						createDocView(data.content || "", { emptyText: "Almanaque vazio.", initialMode: "formatted" }),
+					);
+				})
+				.catch((err) => {
+					holder.replaceChildren(el("p", { class: "muted" }, `Erro: ${err.message}`));
+				});
 		};
-		if (!track.has_almanac) return el("p", { class: "muted" }, "Sem almanaque.");
-		(track.almanac_volumes || []).forEach((v) =>
-			nav.append(button(v, "", () => load(v), { "data-vol": v })),
-		);
-		wrap.append(nav, body);
+		wrap.append(topRow, holder);
 		load("");
 		return wrap;
 	}
 
-	async function writeupPanel(track, osId, level) {
-		const data = await apiGet(
-			`/api/writeup/${encodeURIComponent(track.id)}/${encodeURIComponent(osId)}/${level.number}`,
-		);
-		if (!data.unlocked)
-			return el(
-				"p",
-				{ class: "notice" },
-				"Writeup bloqueado: resolva a flag deste nível.",
-			);
-		return el("pre", { class: "doc" }, data.content || "Sem writeup nesta trilha.");
+	function writeupPanel(track) {
+		const wrap = box("intel-body");
+		const holder = box("md-slot");
+		const btn = button("Abrir Writeup Oficial", async () => {
+			btn.disabled = true;
+			holder.replaceChildren(el("p", { class: "muted" }, "Verificando desbloqueio..."));
+			try {
+				const data = await api(`/api/writeup/${encodeURIComponent(track.id)}`);
+				holder.replaceChildren(
+					createDocView(data.content || "", { emptyText: "Writeup vazio.", initialMode: "formatted" }),
+				);
+			} catch (err) {
+				holder.replaceChildren(
+					el("p", { class: "muted" }, `Bloqueado até resolver pelo menos 1 nível (${err.message}).`),
+				);
+				btn.disabled = false;
+			}
+		}, "btn");
+		wrap.append(btn, holder);
+		return wrap;
 	}
 
-	/** Build the tabbed intel widget for the current op. */
-	function render(track, level, osId) {
+	function buildIntelTabs(track, solvedKeys, osId, hqCard) {
 		const tabs = [
-			{
-				id: "briefing",
-				label: "Briefing",
-				build: () => briefingPanel(track, level, osId),
-			},
-			{ id: "dossier", label: "Dossiê", build: () => dossierPanel(track) },
-			{ id: "leaks", label: "Leaks", build: () => leaksPanel(track) },
-			{ id: "almanac", label: "Almanaque", build: () => almanacPanel(track) },
-			{ id: "writeup", label: "Writeup", build: () => writeupPanel(track, osId, level) },
+			{ id: "briefing", label: "Briefing", render: () => briefingPanel(track, solvedKeys, osId) },
 		];
-		const list = el("div", {
-			class: "tabs",
-			role: "tablist",
-			"aria-label": "Inteligência",
-		});
-		const panel = el("div", { class: "tab-panel", role: "tabpanel", tabindex: "0" });
-		const buttons = tabs.map((t) => {
-			const b = el(
-				"button",
-				{
-					type: "button",
-					class: "btn tab-btn",
-					role: "tab",
-					id: `tab-${t.id}`,
-					"aria-selected": "false",
-					tabindex: "-1",
-				},
-				t.label,
-			);
-			b.addEventListener("click", () => select(t));
-			return b;
-		});
-		const select = (t) => {
-			buttons.forEach((b, i) => {
-				const on = tabs[i] === t;
+		if (track.has_almanac) {
+			tabs.push({ id: "almanac", label: "Almanaque", render: () => almanacPanel(track) });
+		}
+		if (track.has_dossier) {
+			tabs.push({ id: "dossier", label: "Dossiê", render: () => dossierPanel(track) });
+		}
+		if ((track.leak_files || []).length) {
+			tabs.push({ id: "leaks", label: "Leaks", render: () => leaksPanel(track) });
+		}
+		tabs.push({ id: "writeup", label: "Writeup", render: () => writeupPanel(track) });
+		if (hqCard) {
+			tabs.push({ id: "hq", label: "Operador HQ", render: () => hqCard });
+		}
+
+		const card = box("card intel-card");
+		const list = el("div", { class: "tab-bar", role: "tablist", "aria-label": "Inteligência da operação" });
+		const panel = el("div", { class: "tab-panel", role: "tabpanel" });
+		const rendered = new Map();
+
+		function activate(tabId) {
+			list.querySelectorAll(".tab-btn").forEach((b) => {
+				const on = b.dataset.tab === tabId;
+				b.classList.toggle("active", on);
 				b.setAttribute("aria-selected", on ? "true" : "false");
 				b.tabIndex = on ? 0 : -1;
-				b.classList.toggle("btn-active", on);
 			});
-			panel.setAttribute("aria-labelledby", `tab-${t.id}`);
-			lazy(panel, async () => t.build());
-		};
-		list.addEventListener("keydown", (evt) => {
-			const dir = evt.key === "ArrowRight" ? 1 : evt.key === "ArrowLeft" ? -1 : 0;
-			if (!dir) return;
-			const i =
-				(buttons.indexOf(document.activeElement) + dir + buttons.length) %
-				buttons.length;
-			buttons[i].focus();
-			select(tabs[i]);
+			if (!rendered.has(tabId)) {
+				const def = tabs.find((t) => t.id === tabId);
+				if (def) rendered.set(tabId, def.render());
+			}
+			panel.replaceChildren(rendered.get(tabId));
+		}
+
+		tabs.forEach((t, idx) => {
+			const b = el("button", {
+				type: "button",
+				class: `tab-btn${idx === 0 ? " active" : ""}`,
+				role: "tab",
+				"data-tab": t.id,
+				"aria-selected": idx === 0 ? "true" : "false",
+				tabindex: idx === 0 ? "0" : "-1",
+			}, t.label);
+			b.addEventListener("click", () => activate(t.id));
+			list.appendChild(b);
 		});
-		list.append(...buttons);
-		select(tabs[0]);
-		return box("section", { class: "card intel" }, list, panel);
+		bindRovingKeys(list, ".tab-btn", "horizontal");
+		card.append(list, panel);
+		activate(tabs[0].id);
+		return card;
 	}
 
-	window.PolyOpsIntel = { render, almanacPanel };
+	window.PolyOpsIntel = { buildIntelTabs, almanacPanel };
 })();

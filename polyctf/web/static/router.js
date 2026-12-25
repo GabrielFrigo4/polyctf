@@ -1,66 +1,44 @@
 (() => {
 	"use strict";
 
-	const routes = [];
-	let root = null;
-	let token = 0;
-
-	/** Register a handler for a hash pattern such as "lobby/:trackId". */
-	function register(pattern, handler) {
-		const keys = [];
-		const src = pattern
-			.split("/")
-			.map((seg) => {
-				if (seg.startsWith(":")) {
-					keys.push(seg.slice(1));
-					return "([^/]+)";
-				}
-				return seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-			})
-			.join("/");
-		routes.push({ re: new RegExp(`^${src}$`), keys, handler });
-	}
-
-	function navigate(hash) {
-		const target = hash.startsWith("#") ? hash : `#${hash}`;
-		if (window.location.hash === target) dispatch();
-		else window.location.hash = target;
-	}
-
-	/** Current route path without the leading "#". */
-	function currentPath() {
-		return decodeURIComponent((window.location.hash || "#menu").slice(1)) || "menu";
-	}
-
-	async function dispatch() {
-		if (!root) return;
-		const path = currentPath();
-		const mine = ++token;
-		for (const route of routes) {
-			const m = route.re.exec(path);
-			if (!m) continue;
-			const params = {};
-			route.keys.forEach((k, i) => {
-				params[k] = decodeURIComponent(m[i + 1]);
-			});
-			root.replaceChildren();
-			document.dispatchEvent(new CustomEvent("poly:route", { detail: { path } }));
-			window.scrollTo(0, 0);
-			try {
-				await route.handler(root, params, () => mine === token);
-			} catch (err) {
-				window.PolyAPI.showError(err.message);
+	const ROUTES = [
+		{ name: "menu", match: (h) => h === "" || h === "#menu" },
+		{ name: "select", match: (h) => h.startsWith("#select/"), parse: (h) => ({ mode: h.slice(8) }) },
+		{ name: "academy", match: (h) => h === "#academy" },
+		{ name: "prologue", match: (h) => h === "#prologue" },
+		{ name: "almanac", match: (h) => h === "#almanac" || h.startsWith("#almanac/"), parse: (h) => {
+			if (h.startsWith("#almanac/manual/")) {
+				return { manualTrackId: decodeURIComponent(h.slice(16)) };
 			}
-			return;
+			return { term: h.startsWith("#almanac/") ? decodeURIComponent(h.slice(9)) : "" };
+		} },
+		{ name: "options", match: (h) => h === "#options" },
+		{ name: "op", match: (h) => h.startsWith("#op/"), parse: (h) => ({ id: h.slice(4) }) },
+	];
+
+	function createRouter(onRoute) {
+		function resolve() {
+			const hash = window.location.hash || "#menu";
+			for (const route of ROUTES) {
+				if (route.match(hash)) {
+					onRoute(route.name, route.parse ? route.parse(hash) : {});
+					return;
+				}
+			}
+			onRoute("menu", {});
 		}
-		navigate("#menu");
+
+		function navigate(hash) {
+			if (window.location.hash === hash) {
+				resolve();
+			} else {
+				window.location.hash = hash;
+			}
+		}
+
+		window.addEventListener("hashchange", resolve);
+		return { resolve, navigate };
 	}
 
-	function start() {
-		root = document.getElementById("screen-root");
-		window.addEventListener("hashchange", dispatch);
-		dispatch();
-	}
-
-	window.PolyRouter = { register, navigate, start, currentPath };
+	window.PolyRouter = { createRouter };
 })();

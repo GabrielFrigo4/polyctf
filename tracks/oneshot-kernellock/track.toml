@@ -1,0 +1,33 @@
+[track]
+id = "oneshot-kernellock"
+codename = "KernelLock: Mitigações e ABI Binária"
+summary = "Analise um serviço de conformidade binária comparando proteções de memória (ASLR, RELRO, W^X) e políticas de sandbox por SO."
+version = "1.0"
+mode = "oneshot"
+difficulty = "hard"
+focus = ["os", "binary"]
+section = "containers"
+runtime = "incus"
+host_os = "any"
+primary_os = "debian"
+supported_oses = ["debian", "alpine", "freebsd"]
+style = "narrative"
+unlock_writeup_on_solve = true
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+prefix = "KLOCK"
+
+[[levels]]
+number = 1
+title = "Perfil de Hardening Binário"
+category = "binary-hardening"
+port = 8095
+points = 450
+flag_file = "audit_receipt.txt"
+tier = "foundation"
+module = "memory-mitigations"
+ephemeral_containers = true
+learning_goal = "Correlacionar proteções de compilação (PIE, RELRO completo, NX/W^X) com sandboxing do sistema operacional (seccomp, Capsicum, pledge)."
+briefing = "Analise um serviço de conformidade binária comparando proteções de memória (ASLR, RELRO, W^X) e políticas de sandbox por SO."

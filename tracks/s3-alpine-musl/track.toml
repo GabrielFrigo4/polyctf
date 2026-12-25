@@ -9,6 +9,12 @@ style = "specialized"
 summary = "Trilha assinatura do Alpine Linux cobrindo musl libc, OpenRC, ash/BusyBox e su-exec."
 supported_oses = ["alpine"]
 
+mode = "track"
+difficulty = "medium"
+focus = ["os", "binary"]
+host_os = "any"
+unlock_writeup_on_solve = true
+
 [flags]
 dynamic_dir = "/var/lib/polyctf"
 env_override = "POLYCTF_FLAG_DIR"
@@ -19,7 +25,6 @@ title = "OpenRC & Runlevels Minimos"
 category = "host"
 port = 22
 points = 150
-mode = "micro"
 flag_file = "flag1.txt"
 briefing = "Enumere servicos ativos via rc-status e inspecione scripts em /etc/init.d/ e /etc/conf.d/."
 hints = ["Verifique command_user e permissoes de pidfile nos scripts OpenRC."]
@@ -32,7 +37,6 @@ title = "Particularidades de ash/BusyBox & su-exec"
 category = "host"
 port = 22
 points = 200
-mode = "micro"
 flag_file = "flag2.txt"
 briefing = "Audite scripts POSIX sob ash/BusyBox e o uso de su-exec para troca de usuario em vez de sudo amplo."
 hints = ["Observe diferencas de flags entre applets BusyBox e utilitarios GNU."]
@@ -45,7 +49,6 @@ title = "Runtime musl libc & mallocng"
 category = "binary"
 port = 8307
 points = 250
-mode = "integrated"
 flag_file = "flag3.txt"
 briefing = "Compare o comportamento do binario C11 compilado contra musl libc e observe as validacoes do alocador mallocng."
 hints = ["Use ldd para confirmar vinculacao musl e revise limites de alocacao no codigo-fonte."]

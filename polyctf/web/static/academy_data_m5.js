@@ -1,158 +1,69 @@
 (() => {
 	"use strict";
 
-	const { col, register } = window.PolyAcademyData;
-	const tree = (x, id, head, htext, subs) =>
-		col(x, id, head, htext, subs).map((n) => Object.assign(n, { w: 164 }));
+	const { node, edge, register } = window.PolyAcademyData;
+
+	function unixStack(libName, libSub, libDesc, kernName, kernSub, kernDesc) {
+		return {
+			nodes: [
+				node("app", [260, 18, 340, 56], "Programa C / Binário ELF", "Userland (Ring 3) · PIE · Canary · NX", "Código compilado chama funções padrão sem falar diretamente com o hardware.", "hd"),
+				node("lib", [260, 110, 340, 58], libName, libSub, libDesc),
+				node("kern", [260, 204, 340, 58], kernName, kernSub, kernDesc, "accent"),
+				node("mit", [630, 110, 200, 152], "Mitigações", "NX · ASLR · PIE · Full RELRO", "Impedem execução na pilha, randomizam endereços e travam a tabela GOT após a carga."),
+			],
+			edges: [edge("app", "lib"), edge("lib", "kern")],
+		};
+	}
 
 	register({
 		id: "m5",
-		svgId: "svg-m5-hierarchy",
-		title: "Hierarquia de Diretórios Unix",
-		summary:
-			"Mesmo nome de pasta, donos diferentes: onde cada SO guarda o que é seu e o que é de terceiros.",
-		nodes: [].concat(
-			tree(
-				20,
-				"lin",
-				["Linux", "FHS + UsrMerge"],
-				"Segue o FHS. Com UsrMerge, /bin, /sbin e /lib viram links para /usr/bin, /usr/sbin e /usr/lib.",
-				[
-					[
-						"/bin → /usr/bin",
-						"UsrMerge",
-						"Em distribuições modernas /bin, /sbin e /lib são links simbólicos para /usr. Um único local para binários da base.",
-					],
-					[
-						"/etc",
-						"configuração",
-						"Configuração do sistema e dos pacotes da distribuição, em um só diretório.",
-					],
-					[
-						"/opt",
-						"pacotes isolados",
-						"Software de terceiros em árvore própria, como /opt/vendor, fora do controle do gerenciador da distribuição.",
-					],
-					[
-						"/var, /run",
-						"dados variáveis",
-						"Estado, logs e sockets em tempo de execução. /run é tmpfs reiniciado a cada boot.",
-					],
+		svgId: "svg-m5-binary",
+		title: "5. Binário",
+		summary: "De C e libc até o kernel: syscalls, pilha/heap e mitigações na ordem canônica dos sistemas.",
+		viewBox: "0 0 860 290",
+		variants: [
+			{
+				id: "windows",
+				label: "Windows",
+				nodes: [
+					node("app", [250, 14, 360, 44], "Executável PE (C/C++)", "Ring 3 · CFG · DEP · ASLR", "Aplicações Windows raramente disparam syscalls diretas: passam por 3 DLLs ordenadas.", "hd"),
+					node("ucrt", [250, 74, 360, 44], "1. ucrtbase.dll", "Universal C Runtime", "Implementa printf, malloc e a biblioteca C padrão."),
+					node("k32", [250, 134, 360, 44], "2. kernel32.dll / kernelbase.dll", "API Win32", "Traduz chamadas Win32 de alto nível para APIs nativas."),
+					node("ntdll", [250, 194, 360, 44], "3. ntdll.dll -> ntoskrnl.exe", "Stub de Syscall -> Kernel NT", "Única porta oficial de entrada para o kernel NT (Ring 0).", "accent"),
 				],
-			),
-			tree(
-				192,
-				"fbsd",
-				["FreeBSD", "base ≠ ports"],
-				"A base fica em /bin, /sbin e /usr. Tudo o que vem de pacotes ou ports vai para /usr/local.",
-				[
-					[
-						"/usr/local",
-						"pacotes e ports",
-						"Árvore dos pacotes (pkg) e ports, separada da base. Binários, bibliotecas e dados ficam nela.",
-					],
-					[
-						"/usr/local/etc",
-						"config de terceiros",
-						"A configuração dos pacotes fica aqui e não em /etc, que é reservado à base.",
-					],
-					[
-						"/etc",
-						"config da base",
-						"Somente a configuração do sistema-base, como rc.conf e login.conf.",
-					],
-					[
-						"/boot, ZFS",
-						"boot e datasets",
-						"O loader e o kernel ficam em /boot. Instalações usam ZFS e ambientes de boot.",
-					],
+				edges: [edge("app", "ucrt"), edge("ucrt", "k32"), edge("k32", "ntdll")],
+			},
+			{
+				id: "linux",
+				label: "Linux",
+				nodes: [
+					node("app", [260, 18, 340, 54], "Programa C / Binário ELF", "Userland (Ring 3)", "Compilado contra glibc ou musl conforme a distribuição.", "hd"),
+					node("glibc", [110, 110, 270, 58], "glibc", "ptmalloc2 · ABI ampla", "Padrão em Debian, Ubuntu, Fedora e Arch."),
+					node("musl", [480, 110, 270, 58], "musl", "mallocng · pilha 128 KB", "Minimalista e estática-friendly, padrão no Alpine Linux."),
+					node("kern", [260, 204, 340, 56], "Kernel Linux (Ring 0)", "ABI de syscalls estável + seccomp", "Mantém compatibilidade histórica de syscalls; seccomp-bpf filtra chamadas por processo.", "accent"),
 				],
-			),
-			tree(
-				364,
-				"obsd",
-				["OpenBSD", "/ pequena"],
-				"A base é minúscula e dividida em várias partições. Pacotes vão para /usr/local e a configuração do sistema fica em /etc.",
-				[
-					[
-						"/usr/local",
-						"pacotes",
-						"Pacotes em /usr/local, como no FreeBSD. Não existe /opt no OpenBSD.",
-					],
-					[
-						"/etc",
-						"base e pacotes",
-						"A configuração costuma ficar em /etc. Pacotes usam /etc ou /usr/local/share/examples.",
-					],
-					[
-						"Partições da /",
-						"layout em fatias",
-						"O sistema nasce dividido em /, /usr, /var, /tmp e /home, cada uma com o seu limite.",
-					],
-					[
-						"wxallowed, nosuid",
-						"opções de montagem",
-						"wxallowed vale só onde preciso (/usr/local). nosuid e nodev reduzem a superfície em /home, /tmp e /var.",
-					],
-				],
-			),
-			tree(
-				536,
-				"nbsd",
-				["NetBSD", "pkgsrc"],
-				"O pkgsrc instala em /usr/pkg, deixando /usr/local livre para o administrador. Base em /bin, /sbin e /usr.",
-				[
-					[
-						"/usr/pkg",
-						"prefixo pkgsrc",
-						"Binários e bibliotecas do pkgsrc. É o prefixo padrão e a base nunca é tocada.",
-					],
-					[
-						"/usr/pkg/etc",
-						"config do pkgsrc",
-						"A configuração dos pacotes e os scripts rc.d ficam sob o prefixo, longe da base.",
-					],
-					[
-						"/usr/local",
-						"livre",
-						"Fica sem uso para o administrador. O pkgsrc não escreve nele.",
-					],
-					[
-						"/etc",
-						"config da base",
-						"Configuração do sistema-base e rc.conf, como nos outros BSDs.",
-					],
-				],
-			),
-			tree(
-				708,
-				"ill",
-				["illumos / SVR4", "origem do /opt"],
-				"O /opt nasceu no SVR4: pacotes de terceiros ficavam em /opt/<nome>. O Linux herdou a ideia depois.",
-				[
-					[
-						"/opt",
-						"origem SVR4",
-						"No SVR4 o /opt era o lugar dos pacotes de terceiros. O FHS do Linux adotou o conceito depois.",
-					],
-					[
-						"/opt/ooce",
-						"OmniOS",
-						"O OmniOS instala o software adicional (OOCEpkgs) sob /opt/ooce, sem tocar o sistema-base.",
-					],
-					[
-						"/opt/local",
-						"pkgsrc (SmartOS)",
-						"O pkgsrc da Joyent no SmartOS e em distros illumos usa /opt/local.",
-					],
-					[
-						"/lib/svc, /var/svc",
-						"SMF",
-						"Manifestos e métodos de serviço do SMF ficam em /lib/svc e /var/svc.",
-					],
-				],
-			),
-		),
-		edges: [],
+				edges: [edge("app", "glibc"), edge("app", "musl"), edge("glibc", "kern"), edge("musl", "kern")],
+			},
+			{
+				id: "freebsd",
+				label: "FreeBSD",
+				...unixStack("libc FreeBSD", "jemalloc · base integrada", "Versionada junto com o kernel na mesma árvore.", "Kernel FreeBSD", "Capsicum + ASLR/PIE", "cap_enter(2) restringe descritores abertos mesmo após comprometimento."),
+			},
+			{
+				id: "openbsd",
+				label: "OpenBSD",
+				...unixStack("libc OpenBSD", "otto malloc · pinsyscalls", "Alocador endurecido e syscalls vinculadas a endereços permitidos.", "Kernel OpenBSD", "pledge(2) + unveil(2) + W^X", "Proíbe páginas simultaneamente graváveis e executáveis por padrão."),
+			},
+			{
+				id: "netbsd",
+				label: "NetBSD",
+				...unixStack("libc NetBSD", "Base integrada portável", "Consistente entre dezenas de arquiteturas.", "Kernel NetBSD", "PaX MPROTECT + ASLR", "Proteções PaX nativas endurecem memória e execução de código."),
+			},
+			{
+				id: "illumos",
+				label: "illumos",
+				...unixStack("libc.so.1", "Única interface suportada", "No illumos, a ABI pública é a libc.so.1 e não números brutos de syscall.", "Kernel illumos", "Zones + privileges(7)", "Separação fina de privilégios por processo no kernel."),
+			},
+		],
 	});
 })();

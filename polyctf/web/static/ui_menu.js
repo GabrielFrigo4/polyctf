@@ -1,110 +1,121 @@
 (() => {
 	"use strict";
 
-	const { el, box, button } = window.PolyAPI;
-	const { navigate } = window.PolyRouter;
+	const { el, box, bindRovingKeys, apiShutdown } = window.PolyAPI;
 
-	const ENTRIES = [
-		{
-			id: "campaign",
-			glyph: "I",
-			title: "Campanha / Trilhas",
-			desc: "Trilhas multi-SO em níveis progressivos.",
-			hash: "#select/campaign",
-		},
-		{
-			id: "oneshot",
-			glyph: "II",
-			title: "Oneshot",
-			desc: "Desafios completos de cerca de 20 minutos.",
-			hash: "#select/oneshot",
-		},
-		{
-			id: "academy",
-			glyph: "III",
-			title: 'Academia "Sun Tzu"',
-			desc: "Doutrina, método e fundamentos do operador.",
-			hash: "#academy",
-		},
-		{
-			id: "almanac",
-			glyph: "IV",
-			title: "Almanaque",
-			desc: "Referência técnica sem spoilers.",
-			hash: "#almanac",
-		},
-		{
-			id: "options",
-			glyph: "V",
-			title: "Opções",
-			desc: "Tema e preferências locais.",
-			hash: "#options",
-		},
-	];
-
-	function entryButton(entry) {
-		const btn = button("", "menu-btn", () => navigate(entry.hash), {
-			"data-entry": entry.id,
-		});
-		btn.append(el("span", { class: "menu-glyph", "aria-hidden": "true" }, entry.glyph));
-		btn.append(
-			box(
-				"span",
-				{ class: "menu-text" },
-				el("strong", null, entry.title),
-				el("small", null, entry.desc),
-			),
-		);
-		return btn;
+	function buildItems(lastOp) {
+		return [
+			{
+				id: "continue",
+				glyph: "▶",
+				title: "Continuar",
+				desc: lastOp ? `Retomar ${lastOp.codename || lastOp.id}` : "Nenhuma operação em andamento.",
+				hash: lastOp ? `#op/${lastOp.id}` : null,
+				disabled: !lastOp,
+			},
+			{
+				id: "campaign",
+				glyph: "I",
+				title: "Trilhas",
+				desc: "Trilhas multi-sistema operacional em níveis progressivos.",
+				hash: "#select/campaign",
+			},
+			{
+				id: "oneshot",
+				glyph: "II",
+				title: "Desafios",
+				desc: "Desafios completos e verificáveis por camada e dificuldade.",
+				hash: "#select/oneshot",
+			},
+			{
+				id: "academy",
+				glyph: "III",
+				title: "Academia",
+				desc: "Mapas visuais, artigos completos e terminal prático Sun Tzu.",
+				hash: "#academy",
+			},
+			{
+				id: "almanac",
+				glyph: "IV",
+				title: "Almanaque",
+				desc: "Glossário, sistemas, ferramentas e manuais em Markdown.",
+				hash: "#almanac",
+			},
+			{
+				id: "options",
+				glyph: "V",
+				title: "Opções",
+				desc: "Diagnóstico, teste de ambiente, tema e preferências.",
+				hash: "#options",
+			},
+			{
+				id: "exit",
+				glyph: "VI",
+				title: "Sair",
+				desc: "Encerrar o servidor local com segurança.",
+				action: "shutdown",
+			},
+		];
 	}
 
-	/** Render the main menu into a container. */
-	async function renderMenu(container) {
-		const store = window.PolyStore;
-		try {
-			await store.refreshRuntime();
-		} catch (_) {
-			store.cache.runtime = { score: 0, solves: [], instances: [], attackbox: null };
-		}
-		const resume = store.resumeHash();
-		const cont = button("", "menu-btn menu-continue", () => resume && navigate(resume), {
-			"data-entry": "continue",
-		});
-		cont.append(el("span", { class: "menu-glyph", "aria-hidden": "true" }, "▶"));
-		cont.append(
-			box(
-				"span",
-				{ class: "menu-text" },
-				el("strong", null, "Continuar"),
-				el(
-					"small",
-					null,
-					resume ? "Retomar a última operação." : "Nenhuma operação em andamento.",
-				),
-			),
-		);
-		cont.disabled = !resume;
+	function renderMenu(root, { store, router }) {
+		const snap = store.get();
+		const lastOp = store.loadLastOp();
+		const wrap = box("screen-menu");
 
-		const nav = el("nav", { class: "menu-list", "aria-label": "Menu principal" });
-		nav.append(cont, ...ENTRIES.map(entryButton));
-		const score = `${store.cache.runtime.score} pts · ${store.cache.runtime.solves.length} níveis resolvidos`;
-		container.append(
-			box(
-				"section",
-				{ class: "screen screen-menu" },
-				box(
-					"header",
-					{ class: "hero" },
-					el("h1", null, "PolyCTF"),
-					el("p", { class: "muted" }, "Orquestrador local offline de CTF multi-SO"),
-					el("span", { class: "pill pill-ok" }, score),
-				),
-				nav,
+		const hero = box("hero", [
+			el("h1", { class: "title-glow" }, "POLYCTF"),
+			el("p", { class: "subtitle" }, "Orquestrador local offline de captura de bandeira multi-sistema"),
+			el(
+				"div",
+				{ class: "hero-stats" },
+				`${snap.progress.total_points || 0} pts · ${snap.progress.solved_count || 0} níveis resolvidos`,
 			),
-		);
-		const first = nav.querySelector("button:not([disabled])");
+		]);
+
+		const list = el("nav", { class: "menu-list", "aria-label": "Menu principal" });
+		let armedExit = false;
+
+		buildItems(lastOp).forEach((item) => {
+			const descEl = el("span", { class: "menu-desc" }, item.desc);
+			const btn = el(
+				"button",
+				{
+					type: "button",
+					class: `menu-btn${item.disabled ? " is-disabled" : ""}`,
+					"data-menu-id": item.id,
+				},
+				[
+					el("span", { class: "menu-glyph", "aria-hidden": "true" }, item.glyph),
+					el("span", { class: "menu-copy" }, [el("span", { class: "menu-title" }, item.title), descEl]),
+				],
+			);
+			if (item.disabled) {
+				btn.disabled = true;
+			} else if (item.action === "shutdown") {
+				btn.addEventListener("click", async () => {
+					if (!armedExit) {
+						armedExit = true;
+						descEl.textContent = "Clique novamente ou aperte Enter para encerrar o servidor.";
+						btn.classList.add("is-armed");
+						return;
+					}
+					descEl.textContent = "Encerrando servidor local...";
+					btn.disabled = true;
+					await apiShutdown();
+				});
+			} else {
+				btn.addEventListener("click", () => router.navigate(item.hash));
+			}
+			list.appendChild(btn);
+		});
+
+		bindRovingKeys(list, ".menu-btn:not(:disabled)", "vertical");
+		wrap.append(hero, list);
+		root.replaceChildren(wrap);
+		const first = list.querySelector(".menu-btn:not(:disabled)");
 		if (first) first.focus();
 	}
 
-	window.PolyMenu = { render: renderMenu };
+	window.PolyMenu = { renderMenu };
 })();

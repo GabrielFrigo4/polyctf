@@ -107,3 +107,7 @@ id_ed25519*
 .polyctf/
 *.qcow2
 *.iso
+state.db
+*.db
+*.db-wal
+*.db-shm

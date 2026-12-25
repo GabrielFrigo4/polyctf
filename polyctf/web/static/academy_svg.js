@@ -3,13 +3,6 @@
 
 	const NS = "http://www.w3.org/2000/svg";
 
-	/**
-	 * Cria um elemento SVG com atributos e texto opcional.
-	 * @param {string} tag Nome do elemento SVG.
-	 * @param {Object<string, string|number>} [attrs] Atributos.
-	 * @param {string} [text] Conteudo textual.
-	 * @returns {SVGElement} Elemento criado.
-	 */
 	function s(tag, attrs, text) {
 		const node = document.createElementNS(NS, tag);
 		Object.entries(attrs || {}).forEach(([k, v]) => node.setAttribute(k, String(v)));
@@ -17,10 +10,6 @@
 		return node;
 	}
 
-	/**
-	 * Cria as definicoes de marcador de seta.
-	 * @returns {SVGDefsElement} Elemento defs.
-	 */
 	function defs() {
 		const d = s("defs");
 		const mk = s("marker", {
@@ -37,12 +26,6 @@
 		return d;
 	}
 
-	/**
-	 * Calcula os pontos de uma aresta entre dois nos.
-	 * @param {object} a No de origem.
-	 * @param {object} b No de destino.
-	 * @returns {number[]} [x1, y1, x2, y2].
-	 */
 	function anchors(a, b) {
 		if (Math.abs(a.y - b.y) < Math.min(a.h, b.h)) {
 			const right = a.x < b.x;
@@ -57,12 +40,6 @@
 		return [a.x + a.w / 2, down ? a.y + a.h : a.y, b.x + b.w / 2, down ? b.y : b.y + b.h];
 	}
 
-	/**
-	 * Constroi um no interativo (focavel, role=button).
-	 * @param {object} n Definicao do no.
-	 * @param {function(object): void} activate Callback de ativacao.
-	 * @returns {SVGGElement} Grupo do no.
-	 */
 	function nodeEl(n, activate) {
 		const g = s("g", {
 			class: `ac-node ${n.cls}`.trim(),
@@ -107,13 +84,6 @@
 		return g;
 	}
 
-	/**
-	 * Constroi o diagrama SVG de um modulo da Academia.
-	 * @param {string} moduleId Id do modulo (m1..m5).
-	 * @param {function(object): void} onSelect Chamado com o no ativado.
-	 * @param {{variant?: string}} [opts] Variante (modulo 3: SO selecionado).
-	 * @returns {SVGSVGElement|null} Diagrama, ou null se o modulo nao existir.
-	 */
 	function build(moduleId, onSelect, opts) {
 		const mod = window.PolyAcademyData.modules.find(
 			(m) => m.id === moduleId || m.svgId === moduleId,
@@ -127,7 +97,7 @@
 		const byId = new Map(nodes.map((n) => [n.id, n]));
 		const svg = s("svg", {
 			id: mod.svgId,
-			viewBox: "0 0 880 380",
+			viewBox: mod.viewBox || "0 0 880 380",
 			class: "ac-svg",
 			role: "group",
 			"aria-label": `Diagrama: ${mod.title}`,
@@ -136,6 +106,9 @@
 		(mod.bands || []).forEach(([x, y, w, h, label]) => {
 			svg.appendChild(s("rect", { x, y, width: w, height: h, rx: 10, class: "ac-band" }));
 			svg.appendChild(s("text", { x: x + 12, y: y + 18, class: "ac-band-label" }, label));
+		});
+		(mod.rowLabels || []).forEach(([x, y, label]) => {
+			svg.appendChild(s("text", { x, y, class: "ac-row-label" }, label));
 		});
 		edges.forEach(([from, to, dashed]) => {
 			const a = byId.get(from);

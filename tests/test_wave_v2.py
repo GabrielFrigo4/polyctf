@@ -81,7 +81,7 @@ class TestPolyCTFV2(unittest.TestCase):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/tracks?mode=oneshot", timeout=5) as r:
                 data = json.loads(r.read().decode("utf-8"))
-            self.assertEqual([x["id"] for x in data["tracks"]], ["oneshot-ledgermind"])
+            self.assertIn("oneshot-ledgermind", [x["id"] for x in data["tracks"]])
 
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/dossier/oneshot-ledgermind", timeout=5) as r:
                 d = json.loads(r.read().decode("utf-8"))

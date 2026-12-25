@@ -90,6 +90,12 @@ class PolyCTFEngine:
         info["container_profile"] = profile
         return info
 
+    def run_doctor_smoke(self, timeout_sec: float = 5.0) -> dict[str, Any]:
+        """Run a safe, non-destructive live self-test of the local host environment."""
+        from polyctf.core.smoke import run_doctor_smoke
+
+        return run_doctor_smoke(self.data_dir, timeout_sec=timeout_sec)
+
     def get_catalog(self) -> dict[str, Any]:
         """Return the canonical catalog payload enriched with detected host info."""
         payload = dict(get_catalog_payload())
@@ -103,8 +109,10 @@ class PolyCTFEngine:
         os_id: str | None = None,
         host_os: str | None = None,
         mode: str | None = None,
+        difficulty: str | None = None,
+        focus: str | None = None,
     ) -> list[TrackSpec]:
-        """Return discovered Track Packs filtered optionally by section, OS, host OS, and mode."""
+        """Return discovered Track Packs filtered optionally by section, OS, host OS, mode, difficulty, and focus."""
         tracks = list(discover_tracks(self._extra_track_dirs).values())
         if section:
             clean_sec = validate_identifier(section, "section")
@@ -118,6 +126,12 @@ class PolyCTFEngine:
         if mode:
             clean_mode = mode.strip().lower()
             tracks = [t for t in tracks if t.mode == clean_mode]
+        if difficulty:
+            clean_diff = difficulty.strip().lower()
+            tracks = [t for t in tracks if t.difficulty == clean_diff]
+        if focus:
+            clean_focus = focus.strip().lower()
+            tracks = [t for t in tracks if clean_focus in t.focus]
         return tracks
 
     def get_track(self, track_id: str) -> TrackSpec:

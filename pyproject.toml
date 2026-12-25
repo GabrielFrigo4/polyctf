@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "polyctf"
-version = "0.1.0"
+version = "0.3.0"
 description = "Offline multi-OS local CTF orchestrator in pure Python 3 stdlib"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -10,7 +10,8 @@ from typing import Sequence
 from polyctf import __version__
 from polyctf.core.engine import PolyCTFEngine
 from polyctf.core.security import PolyCTFSecurityError
-from polyctf.web.server import run_web_server
+from polyctf.web.daemon import start_web_daemon, stop_web_daemon, web_status
+from polyctf.web.server import DEFAULT_WEB_PORT, run_web_server
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -88,8 +89,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("track_id")
     p_ver.add_argument("--json", action="store_true", dest="as_json")
 
-    p_web = sub.add_parser("web", help="Launch the local Web UI strictly on 127.0.0.1.")
-    p_web.add_argument("--port", type=int, default=8787)
+    p_web = sub.add_parser("web", help="Launch or manage the local Web UI strictly on 127.0.0.1.")
+    p_web.add_argument("--port", type=int, default=DEFAULT_WEB_PORT)
+    p_web.add_argument("--bg", action="store_true", help="Run Web UI in background without holding the terminal.")
+    p_web.add_argument("--open", action="store_true", dest="open_browser", help="Open Web UI in default browser.")
+    p_web.add_argument("--no-open", action="store_true", dest="no_open", help="Do not open browser automatically.")
+    p_web.add_argument("--status", action="store_true", help="Check background Web UI status.")
+    p_web.add_argument("--stop", action="store_true", help="Stop background Web UI server.")
+    p_web.add_argument("--restart", action="store_true", help="Restart background Web UI server.")
+    p_web.add_argument("--json", action="store_true", dest="as_json")
+    p_web.add_argument("--_serve-bg", action="store_true", dest="serve_bg", help=argparse.SUPPRESS)
+
+    p_play = sub.add_parser("play", help="Launch PolyCTF Web UI in background and open the browser.")
+    p_play.add_argument("--port", type=int, default=DEFAULT_WEB_PORT)
+    p_play.add_argument("--no-open", action="store_true", dest="no_open")
+    p_play.add_argument("--json", action="store_true", dest="as_json")
     return parser
 
 
@@ -230,8 +244,58 @@ def main(argv: Sequence[str] | None = None) -> int:
                     print(res["stderr"].strip(), file=sys.stderr)
             return 0 if res["passed"] else 1
 
+        if args.command == "play":
+            res = start_web_daemon(port=args.port, open_browser=not args.no_open)
+            if args.as_json:
+                _print_json(res)
+            else:
+                tag = "já ativo" if res.get("reused") else "iniciado em segundo plano"
+                print(f"PolyCTF {tag}: {res['url']} (PID {res.get('pid')})")
+                print("Use o botão Sair no menu ou 'polyctf web --stop' para encerrar.")
+            return 0
+
         if args.command == "web":
-            run_web_server(engine=engine, port=args.port)
+            if args.status:
+                st = web_status()
+                if args.as_json:
+                    _print_json(st)
+                elif st.get("running"):
+                    print(f"[RUNNING] {st['url']} (PID {st.get('pid')}, v{st.get('version')})")
+                else:
+                    print(f"[{str(st.get('status', 'stopped')).upper()}] PolyCTF Web UI não está rodando.")
+                return 0
+            if args.stop:
+                res = stop_web_daemon()
+                if args.as_json:
+                    _print_json(res)
+                else:
+                    print("PolyCTF Web UI encerrado.")
+                return 0
+            if args.restart:
+                stop_web_daemon()
+                res = start_web_daemon(port=args.port, open_browser=not args.no_open)
+                if args.as_json:
+                    _print_json(res)
+                else:
+                    print(f"PolyCTF reiniciado: {res['url']} (PID {res.get('pid')})")
+                return 0
+            if args.serve_bg:
+                run_web_server(engine=engine, port=args.port, record_state=True, open_browser=False)
+                return 0
+            if args.bg:
+                res = start_web_daemon(port=args.port, open_browser=args.open_browser and not args.no_open)
+                if args.as_json:
+                    _print_json(res)
+                else:
+                    tag = "já ativo" if res.get("reused") else "iniciado em segundo plano"
+                    print(f"PolyCTF {tag}: {res['url']} (PID {res.get('pid')})")
+                return 0
+            run_web_server(
+                engine=engine,
+                port=args.port,
+                record_state=True,
+                open_browser=args.open_browser and not args.no_open,
+            )
             return 0
     except (PolyCTFSecurityError, KeyError, FileNotFoundError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
