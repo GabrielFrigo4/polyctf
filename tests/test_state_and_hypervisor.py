@@ -209,7 +209,7 @@ class TestStateAndHypervisor(unittest.TestCase):
             self.assertIn(f"UNIX-CONNECT:{res['serial_sock']}", res["console_command"])
             with (
                 mock.patch.object(hypervisor.sys, "platform", "win32"),
-                mock.patch("polyctf.core.cloudinit.detect_iso_tool", return_value="mkisofs"),
+                mock.patch.object(engine_mod, "build_seed_iso", return_value=(Path(tmp) / "seed.iso", "mock")),
                 mock.patch.object(engine_mod, "detect_host_accel", return_value=("tcg", "max")),
                 mock.patch.object(engine_mod, "_is_windows", return_value=True),
                 mock.patch.object(hypervisor, "_is_windows", return_value=True),
