@@ -1,4 +1,13 @@
-"""Cross-platform QEMU hypervisor probing, isolated command builder, and VM lifecycle."""
+"""Cross-platform native hypervisor probing, isolated command builders, and VM lifecycle.
+
+Ironclad single-driver-per-OS policy (zero fallbacks):
+  - FreeBSD : bhyve
+  - OpenBSD : vmm (vmctl)
+  - Linux   : QEMU + KVM
+  - Windows : QEMU + WHPX
+  - NetBSD  : QEMU + NVMM
+  - macOS   : QEMU + HVF
+"""
 
 from __future__ import annotations
 
@@ -42,6 +51,34 @@ OVMF_VARS_CANDIDATES = (
 )
 
 
+def default_vm_driver(host_os: str | None = None) -> str:
+    """Return the sole canonical VM driver identifier for a host OS (no fallbacks)."""
+    raw = (host_os or sys.platform).strip().lower()
+    if raw.startswith("freebsd"):
+        return "bhyve"
+    if raw.startswith("openbsd"):
+        return "vmm"
+    if raw.startswith("linux"):
+        return "qemu-kvm"
+    if raw in ("win32", "windows", "nt"):
+        return "qemu-whpx"
+    if raw.startswith("netbsd"):
+        return "qemu-nvmm"
+    if raw == "darwin":
+        return "qemu-hvf"
+    return "qemu-kvm"
+
+
+def default_vm_runtime(host_os: str | None = None) -> str:
+    """Return the sole canonical VM runtime name ('bhyve', 'vmm', or 'qemu') for a host OS."""
+    raw = (host_os or sys.platform).strip().lower()
+    if raw.startswith("freebsd"):
+        return "bhyve"
+    if raw.startswith("openbsd"):
+        return "vmm"
+    return "qemu"
+
+
 def detect_qemu_binary(arch: str | None = None) -> str:
     """Select the QEMU system binary matching the host CPU architecture."""
     raw = (arch if arch is not None else platform.machine()).strip().lower()
@@ -56,7 +93,7 @@ def detect_qemu_binary(arch: str | None = None) -> str:
 
 @dataclass(frozen=True)
 class VmLaunchSpec:
-    """Deterministic launch specification for an isolated PolyCTF QEMU guest."""
+    """Deterministic launch specification for an isolated PolyCTF guest."""
 
     track_id: str
     os_id: str
@@ -67,7 +104,7 @@ class VmLaunchSpec:
     ram_mb: int = 1024
     cpus: int = 2
     uefi_required: bool = False
-    accel: str = "tcg"
+    accel: str = "kvm"
     qemu_binary: str = field(default_factory=detect_qemu_binary)
     arena_socket: Path | None = None
     arena_port: int | None = None
@@ -132,31 +169,41 @@ def _probe_qemu_accels(qemu_bin: str) -> set[str]:
 
 
 def detect_host_accel(qemu_bin: str | None = None) -> tuple[str, str]:
-    """Detect the best unprivileged QEMU accelerator and CPU model for the host."""
-    resolved_bin = qemu_bin or detect_qemu_binary()
-    supported = _probe_qemu_accels(resolved_bin)
+    """Detect the host's sole native hardware virtualization accelerator (no TCG fallback)."""
     plat = sys.platform.lower()
     arch = platform.machine().lower()
+    if plat.startswith("freebsd"):
+        if shutil.which("bhyve"):
+            return ("bhyve", "host")
+        return ("unavailable", "none")
+    if plat.startswith("openbsd"):
+        if shutil.which("vmctl"):
+            return ("vmm", "host")
+        return ("unavailable", "none")
+
+    resolved_bin = qemu_bin or detect_qemu_binary()
+    supported = _probe_qemu_accels(resolved_bin)
     if plat.startswith("linux"):
         if "kvm" in supported and os.path.exists("/dev/kvm") and os.access("/dev/kvm", os.R_OK | os.W_OK):
             return ("kvm", "host")
-    elif plat == "darwin":
-        if "hvf" in supported and arch in ("x86_64", "amd64"):
+        return ("unavailable", "none")
+    if plat == "darwin":
+        if "hvf" in supported and arch in ("x86_64", "amd64", "arm64", "aarch64"):
             return ("hvf", "host")
-    elif plat == "win32":
-        override = (os.environ.get("POLYCTF_WIN_ACCEL") or os.environ.get("SHELL_WIN_VM_BACKEND") or "").strip().lower()
-        if override == "tcg":
-            return ("tcg", "max")
-        if override == "whpx" or "whpx" in supported:
+        return ("unavailable", "none")
+    if plat == "win32":
+        if "whpx" in supported:
             return ("whpx,kernel-irqchip=off", "max")
-    elif plat.startswith("netbsd"):
+        return ("unavailable", "none")
+    if plat.startswith("netbsd"):
         if "nvmm" in supported and os.path.exists("/dev/nvmm") and os.access("/dev/nvmm", os.R_OK | os.W_OK):
             return ("nvmm", "host")
-    return ("tcg", "max")
+        return ("unavailable", "none")
+    return ("unavailable", "none")
 
 
 def locate_ovmf() -> Path | None:
-    """Locate an installed UEFI OVMF firmware code file if available on the host."""
+    """Locate an installed UEFI OVMF/BHYVE firmware code file if available on the host."""
     for candidate in OVMF_CANDIDATES:
         if candidate.is_file():
             return candidate
@@ -172,47 +219,24 @@ def locate_ovmf_vars() -> Path | None:
 
 
 def _probe_windows_virtualization(qemu_bin: str | None = None) -> dict[str, bool]:
-    """Probe Hyper-V, WHPX (Windows Home/Pro), WSL2, VirtualBox, and VMware without Admin."""
+    """Probe Windows WHPX (QEMU+WHPX sole VM driver) and WSL2 availability without Admin."""
     sys32 = Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32"
-    hyperv_installed = (sys32 / "vmms.exe").is_file()
     whpx_dll_present = (sys32 / "WinHvPlatform.dll").is_file()
     whpx_qemu_compiled = "whpx" in _probe_qemu_accels(qemu_bin or detect_qemu_binary())
     wsl_available = bool(shutil.which("wsl"))
-    vbox_available = bool(shutil.which("VBoxManage")) or (
-        Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
-        / "Oracle"
-        / "VirtualBox"
-        / "VBoxManage.exe"
-    ).is_file()
-    vmware_available = bool(shutil.which("vmrun"))
-    hyperv_admin_group = False
-    if shutil.which("whoami"):
-        try:
-            res = subprocess.run(
-                ["whoami", "/groups"],
-                check=False,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=5,
-            )
-            hyperv_admin_group = "S-1-5-32-578" in res.stdout
-        except (OSError, subprocess.TimeoutExpired):
-            hyperv_admin_group = False
     return {
-        "hyperv_installed": hyperv_installed,
-        "hyperv_admin_group": hyperv_admin_group,
         "whpx_dll_present": whpx_dll_present,
         "whpx_qemu_compiled": whpx_qemu_compiled,
         "wsl_available": wsl_available,
-        "vbox_available": vbox_available,
-        "vmware_available": vmware_available,
     }
 
 
 def doctor() -> dict[str, Any]:
-    """Run a non-destructive host capability, hypervisor, and container runtime check."""
+    """Run a non-destructive host capability, native VM driver, and container runtime check."""
+    plat = sys.platform.lower()
+    host_os = detect_container_host()
+    vm_driver = default_vm_driver(plat)
+    vm_runtime = default_vm_runtime(plat)
     qemu_name = detect_qemu_binary()
     qemu_bin = shutil.which(qemu_name)
     qemu_x86_64 = shutil.which("qemu-system-x86_64")
@@ -221,7 +245,6 @@ def doctor() -> dict[str, Any]:
     iso_tool = detect_iso_tool()
     accel, cpu_model = detect_host_accel(qemu_name)
     ovmf = locate_ovmf()
-    host_os = detect_container_host()
     runtimes = dict(probe_container_runtimes())
     raw_profile = CONTAINER_PROFILES.get(host_os)
     container_profile = (
@@ -229,38 +252,57 @@ def doctor() -> dict[str, Any]:
     )
     notes: list[str] = []
     windows_virt: dict[str, bool] | None = None
-    if sys.platform == "win32":
+
+    if plat == "win32":
         windows_virt = _probe_windows_virtualization(qemu_name)
         runtimes["wsl"] = windows_virt["wsl_available"]
-        runtimes["hyperv"] = windows_virt["hyperv_installed"]
-        runtimes["whpx"] = windows_virt["whpx_dll_present"]
-        runtimes["virtualbox"] = windows_virt["vbox_available"]
-        if windows_virt["hyperv_installed"] and not windows_virt["hyperv_admin_group"]:
+        runtimes["whpx"] = windows_virt["whpx_dll_present"] and windows_virt["whpx_qemu_compiled"]
+        if not windows_virt["whpx_dll_present"]:
             notes.append(
-                "Hyper-V detected; add user to Hyper-V Administrators (S-1-5-32-578) for unprivileged use."
+                "Ative o recurso Windows Hypervisor Platform (HypervisorPlatform) para usar QEMU+WHPX."
             )
-        elif windows_virt["hyperv_installed"] and windows_virt["hyperv_admin_group"]:
-            notes.append("Hyper-V ready without elevation (member of S-1-5-32-578).")
-        elif windows_virt["whpx_dll_present"]:
+        elif not windows_virt["whpx_qemu_compiled"]:
             notes.append(
-                "Windows Home/Pro: Hyper-V completo ausente; QEMU+WHPX disponível via WinHvPlatform.dll."
+                "WinHvPlatform.dll encontrado, mas o QEMU instalado não reportou suporte a WHPX."
             )
-        else:
-            notes.append(
-                "Ative o recurso Windows Hypervisor Platform (HypervisorPlatform) para acelerar QEMU no Windows Home/Pro."
-            )
-    if sys.platform.startswith("freebsd"):
+        ready = bool(qemu_bin and qemu_img and accel.startswith("whpx"))
+    elif plat.startswith("freebsd"):
         for tool in ("bhyve", "bastille", "lxc", "fbc"):
             runtimes[tool] = bool(shutil.which(tool))
-        if runtimes["bhyve"]:
-            notes.append("Native bhyve detected; VM track defaults to unprivileged QEMU user-mode.")
-    if sys.platform.startswith("openbsd") and shutil.which("vmctl"):
-        notes.append("Native vmm/vmctl detected; VM track defaults to unprivileged QEMU user-mode.")
+        ready = bool(runtimes["bhyve"])
+        if not ready:
+            notes.append("Driver nativo bhyve não encontrado no PATH; habilite o módulo vmm no FreeBSD.")
+        if not ovmf:
+            notes.append("Firmware UEFI (bhyve-firmware / BHYVE_UEFI.fd) não encontrado em /usr/local/share/uefi-firmware/.")
+    elif plat.startswith("openbsd"):
+        runtimes["vmm"] = bool(shutil.which("vmctl"))
+        ready = bool(runtimes["vmm"])
+        if not ready:
+            notes.append("Driver nativo vmm/vmctl não encontrado no OpenBSD.")
+    elif plat.startswith("linux"):
+        ready = bool(qemu_bin and qemu_img and accel == "kvm")
+        if not (qemu_bin and qemu_img):
+            notes.append("Instale qemu-system-x86 e qemu-img para rodar VMs com KVM no Linux.")
+        elif accel != "kvm":
+            notes.append("Aceleração KVM indisponível (/dev/kvm); adicione o usuário ao grupo kvm e habilite VT-x/AMD-V.")
+    elif plat.startswith("netbsd"):
+        ready = bool(qemu_bin and qemu_img and accel == "nvmm")
+        if not ready:
+            notes.append("Instale QEMU e habilite o módulo nvmm (/dev/nvmm) no NetBSD.")
+    elif plat == "darwin":
+        ready = bool(qemu_bin and qemu_img and accel == "hvf")
+        if not ready:
+            notes.append("Instale QEMU com suporte a HVF (Hypervisor.framework) no macOS.")
+    else:
+        ready = bool(qemu_bin and qemu_img and accel != "unavailable")
+
     return {
         "python": platform.python_version(),
         "platform": sys.platform,
         "host_os": host_os,
         "arch": platform.machine(),
+        "vm_driver": vm_driver,
+        "vm_runtime": vm_runtime,
         "qemu_binary": qemu_name,
         "qemu_system_x86_64": bool(qemu_x86_64 or qemu_bin),
         "qemu_img": bool(qemu_img),
@@ -272,7 +314,7 @@ def doctor() -> dict[str, Any]:
         "runtimes": runtimes,
         "container_profile": container_profile,
         "windows_virtualization": windows_virt,
-        "ready": bool(qemu_bin and qemu_img),
+        "ready": ready,
         "notes": notes,
     }
 
@@ -300,6 +342,62 @@ def deterministic_mac(track_id: str, os_id: str, nic_index: int = 0) -> str:
     seed = f"{track_id}:{os_id}:{nic_index}".encode("utf-8")
     digest = hashlib.sha256(seed).digest()
     return "52:54:00:{:02x}:{:02x}:{:02x}".format(digest[0], digest[1], digest[2])
+
+
+def build_bhyve_cmd(spec: VmLaunchSpec, dry_run: bool = False) -> list[str]:
+    """Build a native FreeBSD bhyve command line (sole VM driver on FreeBSD)."""
+    track = validate_identifier(spec.track_id, "track_id")
+    os_id = normalize_os_id(spec.os_id)
+    ram = max(256, min(int(spec.ram_mb), 16384))
+    cpus = max(1, min(int(spec.cpus), 16))
+    vm_name = f"polyctf-{track}-{os_id}"
+    firmware = locate_ovmf() or Path("/usr/local/share/uefi-firmware/BHYVE_UEFI.fd")
+    if not dry_run and not firmware.is_file():
+        raise FileNotFoundError(
+            f"Firmware UEFI do bhyve não encontrado: {firmware}"
+        )
+    return [
+        "bhyve",
+        "-A",
+        "-H",
+        "-P",
+        "-c",
+        str(cpus),
+        "-m",
+        f"{ram}M",
+        "-s",
+        "0:0,hostbridge",
+        "-s",
+        f"3:0,virtio-blk,{spec.overlay_path}",
+        "-s",
+        f"4:0,ahci-cd,{spec.seed_path}",
+        "-s",
+        "31,lpc",
+        "-l",
+        "com1,stdio",
+        "-l",
+        f"bootrom,{firmware}",
+        vm_name,
+    ]
+
+
+def build_vmm_cmd(spec: VmLaunchSpec) -> list[str]:
+    """Build a native OpenBSD vmm/vmctl command line (sole VM driver on OpenBSD)."""
+    track = validate_identifier(spec.track_id, "track_id")
+    os_id = normalize_os_id(spec.os_id)
+    ram = max(256, min(int(spec.ram_mb), 16384))
+    vm_name = f"polyctf-{track}-{os_id}"
+    return [
+        "vmctl",
+        "start",
+        "-m",
+        f"{ram}M",
+        "-d",
+        str(spec.overlay_path),
+        "-d",
+        str(spec.seed_path),
+        vm_name,
+    ]
 
 
 def _append_arena_netdev(cmd: list[str], spec: VmLaunchSpec, track: str, os_id: str) -> None:
@@ -354,7 +452,12 @@ def build_qemu_cmd(
     bind_host: str = "127.0.0.1",
     dry_run: bool = False,
 ) -> list[str]:
-    """Build a strict, unprivileged, loopback-only QEMU command line."""
+    """Build a strict, unprivileged, loopback-only QEMU command line (Linux/Windows/NetBSD/macOS)."""
+    plat = sys.platform.lower()
+    if plat.startswith("freebsd"):
+        raise PolyCTFSecurityError("QEMU não é suportado como driver de VM no FreeBSD; use bhyve.")
+    if plat.startswith("openbsd"):
+        raise PolyCTFSecurityError("QEMU não é suportado como driver de VM no OpenBSD; use vmm.")
     host = ensure_loopback_host(bind_host)
     track = validate_identifier(spec.track_id, "track_id")
     os_id = normalize_os_id(spec.os_id)

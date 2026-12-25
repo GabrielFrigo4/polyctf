@@ -100,6 +100,35 @@
 		applyTheme();
 	}
 
+	function get() {
+		return {
+			tracks: cache.tracks.all || Object.values(cache.tracks).filter((v) => v && v.id),
+			progress: {
+				total_points: (cache.runtime && cache.runtime.score) || 0,
+				solved_count: ((cache.runtime && cache.runtime.solves) || []).length,
+			},
+			runtime: cache.runtime,
+		};
+	}
+
+	function loadLastOp() {
+		const last = getLastOp();
+		if (!last) return null;
+		const tr = cache.tracks[last.trackId];
+		return {
+			id: last.trackId,
+			osId: last.osId,
+			level: last.level,
+			codename: (tr && tr.codename) || last.trackId,
+			hash: `#op/${last.trackId}/${last.osId}/${last.level}`,
+		};
+	}
+
+	async function refreshTracks() {
+		cache.tracks = {};
+		return loadTracks("all");
+	}
+
 	window.PolyStore = {
 		cache,
 		loadTracks,
@@ -113,5 +142,8 @@
 		resumeHash,
 		applyTheme,
 		toggleTheme,
+		get,
+		loadLastOp,
+		refreshTracks,
 	};
 })();

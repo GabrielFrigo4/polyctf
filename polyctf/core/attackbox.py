@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from polyctf.core.catalog import ATTACKBOX_TIERS, CONTAINER_PROFILES, VM_OS_IDS, normalize_os_id
+from polyctf.core.hypervisor import default_vm_runtime
 from polyctf.core.security import PolyCTFSecurityError, validate_identifier, validate_port
 
 
@@ -67,6 +68,10 @@ def format_attackbox_commands(
             console_command = f"zlogin {clean_name}"
         else:
             console_command = ssh_command
+    elif rt == "bhyve":
+        console_command = f"cu -l /dev/nmdm-{clean_name}-B"
+    elif rt == "vmm":
+        console_command = f"vmctl console {clean_name}"
     else:
         console_command = f"qemu-monitor/serial ({clean_name}.serial.sock)"
     return (ssh_command, console_command)
@@ -104,7 +109,7 @@ def build_attackbox_plan(
             raise PolyCTFSecurityError(
                 f"OS {clean_os!r} is not available in the VM track"
             )
-        runtime = "qemu"
+        runtime = default_vm_runtime(host_os)
         experimental = False
 
     spec = AttackBoxSpec(os_id=clean_os, mode=clean_mode, runtime=runtime)

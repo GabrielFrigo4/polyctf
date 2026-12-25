@@ -89,9 +89,13 @@
 			(m) => m.id === moduleId || m.svgId === moduleId,
 		);
 		if (!mod) return null;
-		const variant = mod.variants
-			? mod.variants[(opts && opts.variant) || mod.variantOrder[0]]
-			: null;
+		let variant = null;
+		if (Array.isArray(mod.variants)) {
+			const vid = opts && opts.variant;
+			variant = (vid && mod.variants.find((v) => v.id === vid)) || mod.variants[0] || null;
+		} else if (mod.variants) {
+			variant = mod.variants[(opts && opts.variant) || (mod.variantOrder && mod.variantOrder[0])] || null;
+		}
 		const nodes = (mod.nodes || []).concat(mod.fixed || [], variant ? variant.nodes : []);
 		const edges = (mod.edges || []).concat(variant ? variant.edges : []);
 		const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -138,5 +142,5 @@
 		return svg;
 	}
 
-	window.PolyAcademySvg = { build };
+	window.PolyAcademySvg = { build, renderDiagram: (spec, onSelect) => build(spec.id || spec.svgId, onSelect, { variant: spec.variant }) };
 })();

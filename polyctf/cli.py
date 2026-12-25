@@ -48,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_up.add_argument("--dry-run", action="store_true")
     p_up.add_argument("--ram", type=int, default=1024)
     p_up.add_argument("--cpus", type=int, default=2)
-    p_up.add_argument("--runtime", default="qemu", choices=("qemu", "incus", "jail", "zone"))
+    p_up.add_argument("--runtime", default=None, choices=("qemu", "bhyve", "vmm", "incus", "jail", "zone"))
     p_up.add_argument("--allow-system-containers", action="store_true")
 
     p_down = sub.add_parser("down", help="Stop a running track VM or container.")
@@ -60,7 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_reset.add_argument("track_id")
     p_reset.add_argument("--os", dest="os_id", required=True)
     p_reset.add_argument("--dry-run", action="store_true")
-    p_reset.add_argument("--runtime", default="qemu", choices=("qemu", "incus", "jail", "zone"))
+    p_reset.add_argument("--runtime", default=None, choices=("qemu", "bhyve", "vmm", "incus", "jail", "zone"))
     p_reset.add_argument("--allow-system-containers", action="store_true")
 
     p_ab = sub.add_parser("attackbox", help="Manage the isolated AttackBox machine.")
@@ -125,8 +125,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 print(f"PolyCTF Doctor (Python {info['python']} on {info['platform']}/{info['arch']})")
                 print(f"  Host OS     : {info.get('host_os', 'unknown')}")
-                print(f"  QEMU x86_64 : {'OK' if info['qemu_system_x86_64'] else 'MISSING'}")
-                print(f"  qemu-img    : {'OK' if info['qemu_img'] else 'MISSING'}")
+                print(f"  VM driver   : {info.get('vm_driver', 'unknown')} ({'READY' if info.get('ready') else 'MISSING'})")
+                if info.get("vm_runtime") == "qemu":
+                    print(f"  QEMU x86_64 : {'OK' if info['qemu_system_x86_64'] else 'MISSING'}")
+                    print(f"  qemu-img    : {'OK' if info['qemu_img'] else 'MISSING'}")
                 print(f"  ISO builder : {info['iso_builder']}")
                 print(f"  Accelerator : {info['accel']} (cpu={info['cpu_model']})")
                 print(f"  Data dir    : {info['data_dir']}")

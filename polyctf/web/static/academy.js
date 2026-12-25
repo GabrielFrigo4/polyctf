@@ -4,13 +4,14 @@
 	const { el, box, button, api, bindRovingKeys } = window.PolyAPI;
 	const { modules } = window.PolyAcademyData;
 	const { renderDiagram } = window.PolyAcademySvg;
-	const { renderWithGlossary } = window.PolyGlossary;
+	const renderWithGlossary = (window.PolyGlossary && window.PolyGlossary.renderWithGlossary) || ((node, txt) => { node.textContent = txt || ''; });
 	const { createDocView } = window.PolyMD;
 
 	const articleCache = new Map();
 
-	function renderAcademy(root, { router }) {
-		const list = modules();
+	function renderAcademy(root, opts) {
+		const router = (opts && opts.router) || window.PolyRouter;
+		const list = Array.isArray(modules) ? modules : [];
 		const wrap = box("screen-academy");
 
 		const topBar = box("screen-header", [
@@ -81,7 +82,9 @@
 		function drawDiagram() {
 			const src = activeVar || activeMod;
 			const spec = {
+				id: activeMod.id,
 				svgId: activeMod.svgId,
+				variant: activeVar ? activeVar.id : undefined,
 				viewBox: src.viewBox || activeMod.viewBox || "0 0 860 320",
 				rowLabels: src.rowLabels || activeMod.rowLabels || [],
 				nodes: src.nodes || [],
@@ -137,5 +140,5 @@
 		if (activeMod) selectModule(activeMod);
 	}
 
-	window.PolyAcademy = { renderAcademy };
+	window.PolyAcademy = { render: renderAcademy, renderAcademy };
 })();

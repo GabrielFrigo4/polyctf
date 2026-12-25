@@ -10,7 +10,7 @@
 				glyph: "▶",
 				title: "Continuar",
 				desc: lastOp ? `Retomar ${lastOp.codename || lastOp.id}` : "Nenhuma operação em andamento.",
-				hash: lastOp ? `#op/${lastOp.id}` : null,
+				hash: lastOp ? (lastOp.hash || `#op/${lastOp.id}/${lastOp.osId || "debian"}/${lastOp.level || 1}`) : null,
 				disabled: !lastOp,
 			},
 			{
@@ -58,7 +58,9 @@
 		];
 	}
 
-	function renderMenu(root, { store, router }) {
+	function renderMenu(root, opts) {
+		const store = (opts && opts.store) || window.PolyStore;
+		const router = (opts && opts.router) || window.PolyRouter;
 		const snap = store.get();
 		const lastOp = store.loadLastOp();
 		const wrap = box("screen-menu");
@@ -117,5 +119,5 @@
 		if (first) first.focus();
 	}
 
-	window.PolyMenu = { renderMenu };
+	window.PolyMenu = { render: renderMenu, renderMenu };
 })();

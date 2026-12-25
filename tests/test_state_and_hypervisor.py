@@ -74,7 +74,10 @@ class TestStateAndHypervisor(unittest.TestCase):
             arena_role="client",
             arena_mode="unix",
         )
-        with mock.patch.object(hypervisor.os, "name", "nt"):
+        with (
+            mock.patch.object(hypervisor.sys, "platform", "win32"),
+            mock.patch.object(hypervisor.os, "name", "nt"),
+        ):
             cmd = hypervisor.build_qemu_cmd(spec, dry_run=True)
         serial_val = cmd[cmd.index("-serial") + 1]
         monitor_val = cmd[cmd.index("-monitor") + 1]
@@ -95,6 +98,7 @@ class TestStateAndHypervisor(unittest.TestCase):
             port_forwards={22: 22022},
         )
         with (
+            mock.patch.object(hypervisor.sys, "platform", "linux"),
             mock.patch.object(hypervisor.os, "name", "posix"),
             mock.patch.object(hypervisor, "Path", PurePosixPath),
             mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": "/run/user/1000"}, clear=False),
@@ -114,41 +118,40 @@ class TestStateAndHypervisor(unittest.TestCase):
         self.assertEqual(hypervisor.detect_qemu_binary("arm64"), "qemu-system-aarch64")
         self.assertEqual(hypervisor.detect_qemu_binary("riscv64"), "qemu-system-riscv64")
 
-    def test_doctor_probes_windows_hyperv_and_wsl(self) -> None:
-        """On Windows, doctor reports Hyper-V, S-1-5-32-578 membership, and WSL2."""
-        fake_whoami = subprocess.CompletedProcess(
-            args=["whoami", "/groups"],
-            returncode=0,
-            stdout="BUILTIN\\Hyper-V Administrators Alias S-1-5-32-578 Mandatory group\n",
-            stderr="",
-        )
+    def test_doctor_probes_windows_whpx_and_wsl_without_hyperv(self) -> None:
+        """On Windows, doctor reports QEMU+WHPX and WSL2 with zero Hyper-V/VirtualBox/VMware."""
         with (
             mock.patch.object(hypervisor.sys, "platform", "win32"),
             mock.patch.object(hypervisor.shutil, "which", side_effect=lambda b: f"/bin/{b}"),
             mock.patch.object(hypervisor.Path, "is_file", return_value=True),
-            mock.patch.object(hypervisor.subprocess, "run", return_value=fake_whoami),
+            mock.patch.object(hypervisor, "_probe_qemu_accels", return_value={"whpx"}),
             mock.patch.object(hypervisor, "detect_host_accel", return_value=("whpx,kernel-irqchip=off", "max")),
         ):
             info = hypervisor.doctor()
-        self.assertTrue(info["windows_virtualization"]["hyperv_installed"])
-        self.assertTrue(info["windows_virtualization"]["hyperv_admin_group"])
+        self.assertEqual(info["vm_driver"], "qemu-whpx")
+        self.assertTrue(info["ready"])
+        self.assertTrue(info["windows_virtualization"]["whpx_dll_present"])
+        self.assertTrue(info["windows_virtualization"]["whpx_qemu_compiled"])
         self.assertTrue(info["windows_virtualization"]["wsl_available"])
-        self.assertTrue(info["runtimes"]["wsl"])
-        self.assertTrue(info["runtimes"]["hyperv"])
+        self.assertNotIn("hyperv_installed", info["windows_virtualization"])
+        self.assertNotIn("hyperv", info["runtimes"])
 
-    def test_doctor_probes_freebsd_tools(self) -> None:
-        """On FreeBSD, doctor probes bhyve, bastille, lxc, and fbc."""
-        present = {"bhyve", "bastille", "lxc", "fbc", "qemu-system-x86_64", "qemu-img"}
+    def test_doctor_probes_freebsd_bhyve_only(self) -> None:
+        """On FreeBSD, doctor enforces bhyve as sole VM driver and rejects QEMU."""
+        present = {"bhyve", "bastille", "lxc", "fbc"}
         with (
             mock.patch.object(hypervisor.sys, "platform", "freebsd15"),
             mock.patch.object(
                 hypervisor.shutil,
                 "which",
-                side_effect=lambda b: f"/usr/local/bin/{b}" if b in present else None,
+                side_effect=lambda b: f"/usr/sbin/{b}" if b in present else None,
             ),
-            mock.patch.object(hypervisor, "detect_host_accel", return_value=("tcg", "max")),
         ):
             info = hypervisor.doctor()
+        self.assertEqual(info["vm_driver"], "bhyve")
+        self.assertEqual(info["vm_runtime"], "bhyve")
+        self.assertEqual(info["accel"], "bhyve")
+        self.assertTrue(info["ready"])
         for tool in ("bhyve", "bastille", "lxc", "fbc"):
             self.assertTrue(info["runtimes"][tool], tool)
 
@@ -173,7 +176,10 @@ class TestStateAndHypervisor(unittest.TestCase):
                 runtime_dir=rt,
                 port_forwards={22: 22022},
             )
-            with mock.patch.object(hypervisor, "ensure_unix_socket_dir") as ensure:
+            with (
+                mock.patch.object(hypervisor.sys, "platform", "linux"),
+                mock.patch.object(hypervisor, "ensure_unix_socket_dir") as ensure,
+            ):
                 hypervisor.build_qemu_cmd(spec, dry_run=True)
                 ensure.assert_not_called()
                 with mock.patch.object(hypervisor, "_is_windows", return_value=True):
@@ -190,6 +196,7 @@ class TestStateAndHypervisor(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             eng = engine_mod.PolyCTFEngine(data_dir=Path(tmp))
             with (
+                mock.patch.object(hypervisor.sys, "platform", "linux"),
                 mock.patch.object(engine_mod, "_is_windows", return_value=False),
                 mock.patch.object(hypervisor, "_is_windows", return_value=False),
             ):
@@ -201,6 +208,9 @@ class TestStateAndHypervisor(unittest.TestCase):
             self.assertEqual(monitor_val, f"unix:{res['monitor_sock']},server,nowait")
             self.assertIn(f"UNIX-CONNECT:{res['serial_sock']}", res["console_command"])
             with (
+                mock.patch.object(hypervisor.sys, "platform", "win32"),
+                mock.patch("polyctf.core.cloudinit.detect_iso_tool", return_value="mkisofs"),
+                mock.patch.object(engine_mod, "detect_host_accel", return_value=("tcg", "max")),
                 mock.patch.object(engine_mod, "_is_windows", return_value=True),
                 mock.patch.object(hypervisor, "_is_windows", return_value=True),
             ):

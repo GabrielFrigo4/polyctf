@@ -1,7 +1,25 @@
 (() => {
 	"use strict";
 
-	function el(tag, attrs, text) {
+	const HTML_TAGS = new Set([
+		"a", "article", "aside", "button", "code", "details", "div", "footer", "form",
+		"h1", "h2", "h3", "h4", "header", "hr", "input", "label", "li", "main", "nav",
+		"ol", "optgroup", "option", "p", "pre", "section", "select", "span", "strong",
+		"summary", "table", "tbody", "td", "textarea", "th", "thead", "tr", "ul",
+	]);
+
+	function appendChildSafe(node, child) {
+		if (child === undefined || child === null || child === false) return;
+		if (Array.isArray(child)) {
+			child.forEach((c) => appendChildSafe(node, c));
+		} else if (child instanceof Node) {
+			node.appendChild(child);
+		} else {
+			node.appendChild(document.createTextNode(String(child)));
+		}
+	}
+
+	function el(tag, attrs, content) {
 		const node = document.createElement(tag);
 		if (attrs) {
 			Object.entries(attrs).forEach(([k, v]) => {
@@ -11,7 +29,13 @@
 				else node.setAttribute(k, String(v));
 			});
 		}
-		if (text !== undefined && text !== null) node.textContent = String(text);
+		if (content !== undefined && content !== null) {
+			if (Array.isArray(content) || content instanceof Node) {
+				appendChildSafe(node, content);
+			} else {
+				node.textContent = String(content);
+			}
+		}
 		return node;
 	}
 
@@ -123,25 +147,41 @@
 		return node;
 	}
 
-	function box(tag, attrs, ...kids) {
-		const node = el(tag, attrs);
-		kids.filter(Boolean).forEach((k) =>
-			node.appendChild(typeof k === "string" ? document.createTextNode(k) : k),
-		);
+	function box(tagOrClass, attrsOrKids, ...kids) {
+		const isPlainObj =
+			attrsOrKids !== null &&
+			typeof attrsOrKids === "object" &&
+			!(attrsOrKids instanceof Node) &&
+			!Array.isArray(attrsOrKids);
+		if (HTML_TAGS.has(tagOrClass) && (isPlainObj || attrsOrKids === null || attrsOrKids === undefined)) {
+			const node = el(tagOrClass, isPlainObj ? attrsOrKids : null);
+			kids.forEach((k) => appendChildSafe(node, k));
+			return node;
+		}
+		const node = el("div", { class: tagOrClass });
+		appendChildSafe(node, attrsOrKids);
+		kids.forEach((k) => appendChildSafe(node, k));
 		return node;
 	}
 
-	function button(label, cls, onClick, attrs) {
-		const b = el(
-			"button",
-			Object.assign({ type: "button", class: `btn ${cls || ""}`.trim() }, attrs),
-			label,
-		);
+	function button(label, clsOrClick, clickOrCls, attrs) {
+		let cls = "";
+		let onClick = null;
+		if (typeof clsOrClick === "function") {
+			onClick = clsOrClick;
+			cls = typeof clickOrCls === "string" ? clickOrCls : "";
+		} else {
+			cls = typeof clsOrClick === "string" ? clsOrClick : "";
+			onClick = typeof clickOrCls === "function" ? clickOrCls : null;
+		}
+		const fullCls = cls.split(/\s+/).includes("btn") || cls.split(/\s+/).includes("pill")
+			? cls
+			: `btn ${cls}`.trim();
+		const b = el("button", Object.assign({ type: "button", class: fullCls }, attrs), label);
 		if (onClick) b.addEventListener("click", onClick);
 		return b;
 	}
 
-	/** Bind ArrowUp/ArrowDown or ArrowLeft/ArrowRight roving keyboard focus. */
 	function bindRovingKeys(container, selector, orientation) {
 		if (!container) return;
 		const vert = orientation !== "horizontal";
@@ -168,6 +208,7 @@
 		el,
 		getMeta,
 		showError,
+		api: apiGet,
 		apiGet,
 		apiPost,
 		apiShutdown,

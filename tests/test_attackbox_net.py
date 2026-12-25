@@ -47,7 +47,7 @@ class TestAttackBoxNet(unittest.TestCase):
                 arena_role="server",
                 arena_mode="unix",
             )
-            with patch("polyctf.core.hypervisor._is_windows", return_value=False):
+            with patch("sys.platform", "linux"), patch("polyctf.core.hypervisor._is_windows", return_value=False):
                 unix_joined = " ".join(build_qemu_cmd(unix_spec))
             self.assertIn("id=net1", unix_joined)
             self.assertIn("addr.type=unix", unix_joined)
@@ -63,7 +63,8 @@ class TestAttackBoxNet(unittest.TestCase):
                 arena_role="client",
                 arena_mode="tcp",
             )
-            tcp_joined = " ".join(build_qemu_cmd(tcp_spec))
+            with patch("sys.platform", "linux"), patch("polyctf.core.hypervisor._is_windows", return_value=False):
+                tcp_joined = " ".join(build_qemu_cmd(tcp_spec))
             self.assertIn("127.0.0.1:45555", tcp_joined)
             self.assertNotIn("mcast=", tcp_joined)
 

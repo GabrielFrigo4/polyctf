@@ -6,21 +6,19 @@
 	const { almanacPanel } = window.PolyOpsIntel;
 
 	const CANONICAL_OS = [
-		["Windows", "NT / Win32 / WHPX", "ucrtbase -> kernel32 -> ntdll -> ntoskrnl", "WHPX / Hyper-V, AppContainer"],
+		["Windows", "NT / Win32 / WHPX", "ucrtbase -> kernel32 -> ntdll -> ntoskrnl", "QEMU + WHPX, AppContainer"],
 		["Linux", "FHS / systemd ou OpenRC", "glibc (ptmalloc2) ou musl (mallocng)", "namespaces, cgroups, seccomp, SELinux/AppArmor"],
 		["FreeBSD", "Base integrada + /usr/local", "libc na mesma árvore do kernel", "Jails, Capsicum, MAC Framework"],
 		["OpenBSD", "Base minimalista + rc.d", "libc + pinsyscalls / W^X estrito", "pledge(2), unveil(2), chroot"],
 		["NetBSD", "Base portável + /usr/pkg", "libc unificada + PaX", "PaX MPROTECT/ASLR, Veriexec"],
 		["illumos", "SVR4 + /opt + SMF", "libc.so.1 (única ABI oficial)", "Zones, Privileges(7), RBAC"],
 	];
-
 	const TOOLS_REF = [
 		["AttackBox (Escolha Livre)", "Contêiner leve (Incus/Docker) ou Máquina Virtual completa no sistema convidado de sua preferência."],
 		["Enumeração de Rede", "ss / netstat para portas locais, curl -i para cabeçalhos HTTP, nc para banners TCP."],
 		["Inspeção de Sistema", "id, ps aux, find / -perm -4000, ls -la, stat e análise de logs em /var/log."],
 		["Análise de Binários", "file, ldd, readelf -l/-d, strings, objdump e verificação de PIE/NX/Canary/RELRO."],
 	];
-
 	function renderGlossaryTab(highlightTerm) {
 		const wrap = box("almanac-pane");
 		const search = el("input", {
@@ -30,37 +28,34 @@
 			value: highlightTerm || "",
 		});
 		const list = box("gloss-grid");
-
 		function draw() {
 			const q = search.value.trim().toLowerCase();
 			list.replaceChildren();
 			const matches = TERMS.filter(
-				(t) => !q || t.term.toLowerCase().includes(q) || t.full.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q),
+				(t) => !q || (t.key || '').toLowerCase().includes(q) || (t.label || '').toLowerCase().includes(q) || (t.short || '').toLowerCase().includes(q) || (t.desc || '').toLowerCase().includes(q),
 			);
 			if (!matches.length) {
 				list.appendChild(el("p", { class: "muted" }, "Nenhum termo encontrado."));
 				return;
 			}
 			matches.forEach((t) => {
-				const hi = highlightTerm && t.term.toLowerCase() === highlightTerm.toLowerCase();
+				const hi = highlightTerm && ((t.key || '').toLowerCase() === highlightTerm.toLowerCase() || (t.label || '').toLowerCase() === highlightTerm.toLowerCase());
 				list.appendChild(
 					box(`card gloss-card${hi ? " is-highlighted" : ""}`, [
 						el("div", { class: "gloss-head" }, [
-							el("strong", {}, t.term),
-							el("span", { class: "badge" }, t.full),
+							el("strong", {}, t.label || t.key),
+							el("span", { class: "badge" }, t.cat || t.short || ""),
 						]),
 						el("p", { class: "muted" }, t.desc),
 					]),
 				);
 			});
 		}
-
 		search.addEventListener("input", draw);
 		wrap.append(search, list);
 		draw();
 		return wrap;
 	}
-
 	function renderSystemsTab() {
 		const rows = CANONICAL_OS.map((r) => el("tr", {}, r.map((c) => el("td", {}, c))));
 		const table = el("table", { class: "matrix" }, [
@@ -79,7 +74,6 @@
 			el("div", { class: "table-wrap" }, [table]),
 		]);
 	}
-
 	function renderToolsTab() {
 		const cards = TOOLS_REF.map(([title, desc]) => box("card", [el("h3", {}, title), el("p", { class: "muted" }, desc)]));
 		return box("almanac-pane card-grid", cards);
@@ -89,7 +83,7 @@
 		const wrap = box("almanac-pane");
 		const rows = tracks.map((t) => {
 			const openBtn = button(t.has_almanac ? "Estudar manual" : "Abrir operação", () => {
-				router.navigate(t.has_almanac ? `#almanac/manual/${encodeURIComponent(t.id)}` : `#op/${t.id}`);
+				router.navigate(t.has_almanac ? `#almanac/manual/${encodeURIComponent(t.id)}` : `#lobby/${encodeURIComponent(t.id)}`);
 			}, "btn btn-sm");
 			return el("tr", {}, [
 				el("td", {}, t.codename || t.id),
@@ -184,8 +178,12 @@
 		return wrap;
 	}
 
-	function renderAlmanac(root, { store, router, params }) {
-		const tracks = store.get().tracks || [];
+	async function renderAlmanac(root, paramsOrOpts) {
+		const store = (paramsOrOpts && paramsOrOpts.store) || window.PolyStore;
+		const router = (paramsOrOpts && paramsOrOpts.router) || window.PolyRouter;
+		const params = (paramsOrOpts && paramsOrOpts.params) || paramsOrOpts || {};
+		let tracks = store.get().tracks || [];
+		if (!tracks.length) tracks = await store.loadTracks('all').catch(() => []);
 		const term = (params && params.term) || "";
 		const manualTrackId = (params && params.manualTrackId) || "";
 
@@ -234,5 +232,5 @@
 		else activate("manuals");
 	}
 
-	window.PolyAlmanac = { renderAlmanac };
+	window.PolyAlmanac = { render: renderAlmanac, renderAlmanac };
 })();

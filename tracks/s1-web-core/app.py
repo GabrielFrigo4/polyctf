@@ -1,0 +1,91 @@
+"""Self-contained zero-dependency HTTP lab for PolyCTF track s1-web-core (Glass Console)."""
+
+from __future__ import annotations
+
+import json
+import os
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+DEFAULT_PORT = 8101
+DEFAULT_FLAG_DIR = Path("/var/lib/polyctf")
+LEVEL_SPECS = [{'flag_file': 'flag1.txt', 'default_flag': 'POLYCTF{glass-console-l1-header-auth}', 'path': '/api/l1/admin', 'full_path': '/api/l1/admin', 'query': {}, 'headers': {'X-Role': 'admin'}, 'neg_path': '/api/l1/admin', 'neg_headers': {'X-Role': 'guest'}}, {'flag_file': 'flag2.txt', 'default_flag': 'POLYCTF{glass-console-l2-idor-record}', 'path': '/api/l2/records', 'full_path': '/api/l2/records?id=1', 'query': {'id': '1'}, 'headers': {}, 'neg_path': '/api/l2/records?id=999', 'neg_headers': {}}, {'flag_file': 'flag3.txt', 'default_flag': 'POLYCTF{glass-console-l3-portal-config}', 'path': '/api/l3/config', 'full_path': '/api/l3/config', 'query': {}, 'headers': {'X-Portal-Token': 'ops-audit-2026'}, 'neg_path': '/api/l3/config', 'neg_headers': {}}, {'flag_file': 'flag4.txt', 'default_flag': 'POLYCTF{glass-console-l4-hardened-audit}', 'path': '/api/l4/audit', 'full_path': '/api/l4/audit', 'query': {}, 'headers': {'X-Session-Scope': 'readonly-verified'}, 'neg_path': '/api/l4/audit', 'neg_headers': {}}]
+
+
+def load_flag(flag_file: str, default_value: str, flag_dir: Path | None = None) -> str:
+    base = flag_dir or Path(os.environ.get("POLYCTF_FLAG_DIR", str(DEFAULT_FLAG_DIR)))
+    candidate = base / flag_file
+    if candidate.is_file():
+        text = candidate.read_text(encoding="utf-8").strip()
+        if text:
+            return text
+    return default_value
+
+
+def create_server(port: int = DEFAULT_PORT, flag_dir: Path | None = None) -> ThreadingHTTPServer:
+    """Create a loopback-only HTTP server modeling track s1-web-core."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+        def _send_json(self, status: int, payload: dict[str, object]) -> None:
+            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            parsed = urlparse(self.path)
+            if parsed.path in ("/", "/health"):
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "track": "s1-web-core",
+                        "codename": "Glass Console",
+                        "levels": [spec["path"] for spec in LEVEL_SPECS],
+                    },
+                )
+                return
+
+            qs = parse_qs(parsed.query)
+            for spec in LEVEL_SPECS:
+                if parsed.path != spec["path"]:
+                    continue
+                expected_qs = spec["query"]
+                expected_hdrs = spec["headers"]
+                qs_ok = all(qs.get(k, [""])[0] == v for k, v in expected_qs.items())
+                hdr_ok = all(
+                    (self.headers.get(k) or "").strip() == v for k, v in expected_hdrs.items()
+                )
+                if qs_ok and hdr_ok:
+                    flag_val = load_flag(spec["flag_file"], spec["default_flag"], flag_dir=flag_dir)
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {"ok": True, "level": spec["flag_file"], "flag": flag_val},
+                    )
+                    return
+                self._send_json(
+                    HTTPStatus.FORBIDDEN,
+                    {"ok": False, "error": "access_or_policy_check_failed"},
+                )
+                return
+
+            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "not_found"})
+
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+if __name__ == "__main__":
+    listen_port = int(os.environ.get("PORT", str(DEFAULT_PORT)))
+    srv = create_server(port=listen_port)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()

@@ -67,7 +67,7 @@ class TestEtapa72C(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("checks", data)
         ids = {c["id"] for c in data["checks"]}
-        self.assertTrue({"python", "state_dir", "loopback", "qemu_binaries", "accel"}.issubset(ids))
+        self.assertTrue({"python", "state_dir", "loopback", "vm_driver", "accel"}.issubset(ids))
 
     def test_shutdown_rejects_missing_or_wrong_token(self) -> None:
         st1, _ = self._req("/api/shutdown", method="POST", body={}, headers={"X-PolyCTF-Request": "1"})

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from unittest import mock
 
 from polyctf.core.catalog import ALLOWED_IMAGE_HOSTS, VM_OS_IDS, normalize_os_id
 from polyctf.core.hypervisor import VmLaunchSpec, build_qemu_cmd, detect_host_accel, deterministic_mac
@@ -36,7 +37,8 @@ class TestOSMatrix(unittest.TestCase):
                         port_forwards={22: 22200 + len(macs)},
                         uefi_required=spec_img.uefi_required,
                     )
-                    cmd = build_qemu_cmd(vm, dry_run=True)
+                    with mock.patch("sys.platform", "linux"):
+                        cmd = build_qemu_cmd(vm, dry_run=True)
                     joined = " ".join(cmd)
                     self.assertIn("restrict=on", joined)
                     self.assertIn("hostfwd=tcp:127.0.0.1:", joined)
@@ -54,12 +56,13 @@ class TestOSMatrix(unittest.TestCase):
         """detect_host_accel selects KVM/HVF/WHPX/NVMM or safely falls back to TCG."""
         cases = (
             ("linux", "x86_64", {"kvm", "tcg"}, True, "kvm"),
-            ("linux", "x86_64", {"tcg"}, False, "tcg"),
+            ("linux", "x86_64", {"tcg"}, False, "unavailable"),
             ("darwin", "x86_64", {"hvf", "tcg"}, False, "hvf"),
-            ("darwin", "arm64", {"hvf", "tcg"}, False, "tcg"),
+            ("darwin", "arm64", {"hvf", "tcg"}, False, "hvf"),
             ("win32", "AMD64", {"whpx", "tcg"}, False, "whpx,kernel-irqchip=off"),
             ("netbsd10", "amd64", {"nvmm", "tcg"}, True, "nvmm"),
-            ("openbsd7", "amd64", {"tcg"}, False, "tcg"),
+            ("freebsd15", "amd64", set(), False, "unavailable"),
+            ("openbsd7", "amd64", set(), False, "unavailable"),
         )
         for plat, arch, accels, dev_ok, expected_accel in cases:
             with self.subTest(plat=plat, arch=arch, dev_ok=dev_ok):

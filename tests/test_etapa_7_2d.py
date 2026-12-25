@@ -72,16 +72,23 @@ class TestEtapa72D(unittest.TestCase):
             self.assertIn(t.difficulty, ("sandbox", "tutorial", "easy", "medium", "hard"), t.track_id)
             self.assertGreaterEqual(len(t.focus), 1, f"Track missing focus tags: {t.track_id}")
 
-    def test_windows_override_env_var(self) -> None:
+    def test_windows_whpx_only_no_tcg_fallback(self) -> None:
         with (
-            mock.patch.dict(os.environ, {"SHELL_WIN_VM_BACKEND": "tcg"}, clear=False),
             mock.patch("polyctf.core.hypervisor.sys.platform", "win32"),
             mock.patch("polyctf.core.hypervisor.platform.machine", return_value="AMD64"),
             mock.patch("polyctf.core.hypervisor._probe_qemu_accels", return_value={"whpx", "tcg"}),
         ):
             accel, cpu = detect_host_accel()
-            self.assertEqual(accel, "tcg")
+            self.assertEqual(accel, "whpx,kernel-irqchip=off")
             self.assertEqual(cpu, "max")
+        with (
+            mock.patch("polyctf.core.hypervisor.sys.platform", "win32"),
+            mock.patch("polyctf.core.hypervisor.platform.machine", return_value="AMD64"),
+            mock.patch("polyctf.core.hypervisor._probe_qemu_accels", return_value={"tcg"}),
+        ):
+            accel, cpu = detect_host_accel()
+            self.assertEqual(accel, "unavailable")
+            self.assertEqual(cpu, "none")
 
 
 if __name__ == "__main__":

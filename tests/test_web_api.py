@@ -119,12 +119,15 @@ class TestWebAPI(unittest.TestCase):
         tracks_data = json.loads(raw)
         self.assertTrue(any(t["id"] == "pilot-01" for t in tracks_data["tracks"]))
 
-        up_status, _, up_raw = self._request(
-            "POST",
-            "/api/vm/up",
-            body={"track_id": "pilot-01", "os_id": "openbsd", "dry_run": True},
-            headers={"X-PolyCTF-Request": "1"},
-        )
+        from unittest import mock
+
+        with mock.patch("sys.platform", "linux"):
+            up_status, _, up_raw = self._request(
+                "POST",
+                "/api/vm/up",
+                body={"track_id": "pilot-01", "os_id": "openbsd", "dry_run": True},
+                headers={"X-PolyCTF-Request": "1"},
+            )
         self.assertEqual(up_status, 200)
         up_data = json.loads(up_raw)
         self.assertEqual(up_data["status"], "dry-run")

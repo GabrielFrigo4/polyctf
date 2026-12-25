@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import platform
 import shutil
 import socket
@@ -15,6 +14,7 @@ from typing import Any
 
 from polyctf.core.containers import detect_container_host, probe_container_runtimes
 from polyctf.core.hypervisor import (
+    default_vm_driver,
     detect_host_accel,
     detect_iso_tool,
     detect_qemu_binary,
@@ -38,13 +38,13 @@ def _detect_linux_distro_hint() -> str:
     return "linux"
 
 
-def _qemu_install_hint(host_os: str, distro: str) -> str:
+def _vm_driver_install_hint(host_os: str, distro: str) -> str:
+    if host_os == "freebsd":
+        return "Habilite bhyve no kernel (kldload vmm) e instale sysutils/bhyve-firmware."
+    if host_os == "openbsd":
+        return "Habilite vmd no OpenBSD (rcctl enable vmd && rcctl start vmd)."
     if host_os == "windows":
         return "winget install SoftwareFreedomConservancy.QEMU (adicione C:\\Program Files\\qemu ao PATH)"
-    if host_os == "freebsd":
-        return "sudo pkg install qemu"
-    if host_os == "openbsd":
-        return "doas pkg_add qemu"
     if host_os == "netbsd":
         return "pkgin install qemu"
     if host_os == "darwin":
@@ -61,7 +61,7 @@ def _qemu_install_hint(host_os: str, distro: str) -> str:
 def _accel_fix_hint(host_os: str) -> str:
     if host_os == "windows":
         return (
-            "No PowerShell como Administrador (funciona no Windows 11 Home e Pro): "
+            "No PowerShell como Administrador (Windows 11 Home ou Pro): "
             "DISM /online /Enable-Feature /FeatureName:HypervisorPlatform /All e reinicie."
         )
     if host_os == "linux":
@@ -69,9 +69,9 @@ def _accel_fix_hint(host_os: str) -> str:
     if host_os == "netbsd":
         return "Adicione o usuário ao grupo nvmm e carregue o módulo nvmm no kernel."
     if host_os == "freebsd":
-        return "Em FreeBSD, máquinas virtuais QEMU usam emulação TCG por padrão (bhyve exige privilégios de root)."
+        return "Carregue o módulo vmm (doas kldload vmm) e confirme VT-x/AMD-V ativo na BIOS."
     if host_os == "openbsd":
-        return "Em OpenBSD, máquinas virtuais QEMU usam emulação TCG por padrão (vmm/vmctl exige configuração dedicada)."
+        return "Ative o serviço vmd (doas rcctl enable vmd && doas rcctl start vmd)."
     return "Verifique se a virtualização por hardware está ativada na BIOS/UEFI."
 
 
@@ -81,6 +81,7 @@ def run_doctor_smoke(data_dir: Path, timeout_sec: float = 5.0) -> dict[str, Any]
     timeout = max(1.0, min(10.0, float(timeout_sec)))
     info = doctor()
     host_os = str(info.get("host_os") or detect_container_host())
+    vm_driver = str(info.get("vm_driver") or default_vm_driver())
     distro = _detect_linux_distro_hint()
     checks: list[dict[str, Any]] = []
 
@@ -136,58 +137,89 @@ def run_doctor_smoke(data_dir: Path, timeout_sec: float = 5.0) -> dict[str, Any]
         }
     )
 
-    qemu_name = detect_qemu_binary()
-    qemu_path = shutil.which(qemu_name)
-    qemu_img = shutil.which("qemu-img")
-    qemu_ver = ""
-    if qemu_path:
-        try:
-            res = subprocess.run(
-                [qemu_path, "--version"],
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=min(3.0, timeout),
-            )
-            first_line = (res.stdout or res.stderr).strip().splitlines()
-            qemu_ver = first_line[0] if first_line else qemu_name
-        except (OSError, subprocess.TimeoutExpired):
-            qemu_ver = qemu_name
-    if qemu_path and qemu_img:
+    vm_binaries_ok = False
+    if host_os == "freebsd":
+        bhyve_path = shutil.which("bhyve")
+        vm_binaries_ok = bool(bhyve_path)
         checks.append(
             {
-                "id": "qemu_binaries",
-                "label": "Motor de máquinas virtuais (QEMU)",
-                "status": "pass",
-                "detail": f"{qemu_ver} + qemu-img prontos",
-                "fix_pt": None,
+                "id": "vm_driver",
+                "label": "Driver de VM (bhyve)",
+                "status": "pass" if vm_binaries_ok else "warn",
+                "detail": f"{bhyve_path} pronto (driver único do FreeBSD)"
+                if vm_binaries_ok
+                else "bhyve ausente no PATH (modo simulação/dry-run ativo)",
+                "fix_pt": None if vm_binaries_ok else _vm_driver_install_hint(host_os, distro),
+            }
+        )
+    elif host_os == "openbsd":
+        vmctl_path = shutil.which("vmctl")
+        vm_binaries_ok = bool(vmctl_path)
+        checks.append(
+            {
+                "id": "vm_driver",
+                "label": "Driver de VM (vmm/vmctl)",
+                "status": "pass" if vm_binaries_ok else "warn",
+                "detail": f"{vmctl_path} pronto (driver único do OpenBSD)"
+                if vm_binaries_ok
+                else "vmctl ausente no PATH (modo simulação/dry-run ativo)",
+                "fix_pt": None if vm_binaries_ok else _vm_driver_install_hint(host_os, distro),
             }
         )
     else:
-        missing = [n for n, p in ((qemu_name, qemu_path), ("qemu-img", qemu_img)) if not p]
-        checks.append(
-            {
-                "id": "qemu_binaries",
-                "label": "Motor de máquinas virtuais (QEMU)",
-                "status": "warn",
-                "detail": f"Ausente no PATH: {', '.join(missing)} (modo simulação/dry-run ativo)",
-                "fix_pt": _qemu_install_hint(host_os, distro),
-            }
-        )
+        qemu_name = detect_qemu_binary()
+        qemu_path = shutil.which(qemu_name)
+        qemu_img = shutil.which("qemu-img")
+        qemu_ver = ""
+        if qemu_path:
+            try:
+                res = subprocess.run(
+                    [qemu_path, "--version"],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=min(3.0, timeout),
+                )
+                first_line = (res.stdout or res.stderr).strip().splitlines()
+                qemu_ver = first_line[0] if first_line else qemu_name
+            except (OSError, subprocess.TimeoutExpired):
+                qemu_ver = qemu_name
+        vm_binaries_ok = bool(qemu_path and qemu_img)
+        if vm_binaries_ok:
+            checks.append(
+                {
+                    "id": "vm_driver",
+                    "label": f"Driver de VM ({vm_driver})",
+                    "status": "pass",
+                    "detail": f"{qemu_ver} + qemu-img prontos",
+                    "fix_pt": None,
+                }
+            )
+        else:
+            missing = [n for n, p in ((qemu_name, qemu_path), ("qemu-img", qemu_img)) if not p]
+            checks.append(
+                {
+                    "id": "vm_driver",
+                    "label": f"Driver de VM ({vm_driver})",
+                    "status": "warn",
+                    "detail": f"Ausente no PATH: {', '.join(missing)} (modo simulação/dry-run ativo)",
+                    "fix_pt": _vm_driver_install_hint(host_os, distro),
+                }
+            )
 
-    accel, cpu_model = detect_host_accel(qemu_name)
+    accel, cpu_model = detect_host_accel()
     win_virt = info.get("windows_virtualization") or {}
-    if accel != "tcg":
+    if accel != "unavailable":
         accel_status = "pass"
-        accel_detail = f"Aceleração por hardware ativa: {accel} (CPU: {cpu_model})"
+        accel_detail = f"Aceleração nativa ativa: {accel} (CPU: {cpu_model})"
         accel_fix = None
     elif host_os == "windows" and win_virt.get("whpx_dll_present"):
         accel_status = "warn"
-        accel_detail = "WinHvPlatform.dll detectado, mas QEMU sem suporte WHPX no PATH (usando emulação TCG)."
-        accel_fix = _qemu_install_hint(host_os, distro)
+        accel_detail = "WinHvPlatform.dll detectado, mas QEMU instalado sem suporte WHPX."
+        accel_fix = _vm_driver_install_hint(host_os, distro)
     else:
         accel_status = "warn"
-        accel_detail = "Usando emulação por software (TCG), funcional porém mais lenta."
+        accel_detail = f"Aceleração nativa indisponível para {vm_driver} (sem fallback TCG)."
         accel_fix = _accel_fix_hint(host_os)
     checks.append(
         {
@@ -203,7 +235,7 @@ def run_doctor_smoke(data_dir: Path, timeout_sec: float = 5.0) -> dict[str, Any]
     active_rt = [k for k, v in runtimes.items() if v]
     if host_os in ("windows", "darwin", "openbsd", "netbsd"):
         ct_status = "pass"
-        ct_detail = "Este sistema não usa containers nativos de sistema operacional; AttackBox usa máquina virtual."
+        ct_detail = "Este sistema não usa containers nativos de SO; AttackBox usa máquina virtual."
         ct_fix = None
     elif active_rt:
         ct_status = "pass"
@@ -255,20 +287,21 @@ def run_doctor_smoke(data_dir: Path, timeout_sec: float = 5.0) -> dict[str, Any]
     if has_fail:
         mode = "error"
         summary = "Há falhas essenciais que impedem a operação local. Siga as correções abaixo."
-    elif not (qemu_path and qemu_img):
+    elif not vm_binaries_ok:
         mode = "dry_run"
-        summary = "Interface, Academia e Desafios web prontos; instale QEMU para rodar máquinas virtuais reais."
-    elif accel == "tcg":
+        summary = f"Interface, Academia e Desafios web prontos; configure {vm_driver} para rodar VMs reais."
+    elif accel == "unavailable":
         mode = "degraded"
-        summary = "Ambiente operacional em modo compatibilidade (TCG); ative aceleração por hardware para máxima velocidade."
+        summary = f"Driver {vm_driver} detectado, mas aceleração por hardware está indisponível."
     else:
         mode = "ready"
-        summary = f"Ambiente pronto para operar com aceleração {accel}."
+        summary = f"Ambiente pronto para operar com {vm_driver} ({accel})."
 
     return {
         "ok": not has_fail,
         "mode": mode,
         "host_os": host_os,
+        "vm_driver": vm_driver,
         "distro_hint": distro,
         "summary_pt": summary,
         "checks": checks,

@@ -1,44 +1,68 @@
 (() => {
 	"use strict";
 
-	const ROUTES = [
-		{ name: "menu", match: (h) => h === "" || h === "#menu" },
-		{ name: "select", match: (h) => h.startsWith("#select/"), parse: (h) => ({ mode: h.slice(8) }) },
-		{ name: "academy", match: (h) => h === "#academy" },
-		{ name: "prologue", match: (h) => h === "#prologue" },
-		{ name: "almanac", match: (h) => h === "#almanac" || h.startsWith("#almanac/"), parse: (h) => {
-			if (h.startsWith("#almanac/manual/")) {
-				return { manualTrackId: decodeURIComponent(h.slice(16)) };
-			}
-			return { term: h.startsWith("#almanac/") ? decodeURIComponent(h.slice(9)) : "" };
-		} },
-		{ name: "options", match: (h) => h === "#options" },
-		{ name: "op", match: (h) => h.startsWith("#op/"), parse: (h) => ({ id: h.slice(4) }) },
-	];
+	const registry = [];
 
-	function createRouter(onRoute) {
-		function resolve() {
-			const hash = window.location.hash || "#menu";
-			for (const route of ROUTES) {
-				if (route.match(hash)) {
-					onRoute(route.name, route.parse ? route.parse(hash) : {});
-					return;
+	function compilePattern(pattern) {
+		const clean = String(pattern || "").replace(/^#/, "");
+		const parts = clean.split("/").filter(Boolean);
+		return {
+			pattern: clean,
+			parts,
+			match(path) {
+				const segs = path.split("/").filter(Boolean);
+				if (segs.length !== parts.length) return null;
+				const params = {};
+				for (let i = 0; i < parts.length; i += 1) {
+					if (parts[i].startsWith(":")) {
+						params[parts[i].slice(1)] = decodeURIComponent(segs[i]);
+					} else if (parts[i] !== segs[i]) {
+						return null;
+					}
 				}
-			}
-			onRoute("menu", {});
-		}
-
-		function navigate(hash) {
-			if (window.location.hash === hash) {
-				resolve();
-			} else {
-				window.location.hash = hash;
-			}
-		}
-
-		window.addEventListener("hashchange", resolve);
-		return { resolve, navigate };
+				return params;
+			},
+		};
 	}
 
-	window.PolyRouter = { createRouter };
+	function register(pattern, handler) {
+		registry.push({ compiled: compilePattern(pattern), handler });
+	}
+
+	function resolve() {
+		const root = document.getElementById("screen-root");
+		if (!root) return;
+		const raw = (window.location.hash || "#menu").replace(/^#/, "") || "menu";
+		for (const entry of registry) {
+			const params = entry.compiled.match(raw);
+			if (params !== null) {
+				root.replaceChildren();
+				document.dispatchEvent(new CustomEvent("poly:route", { detail: { path: raw, params } }));
+				entry.handler(root, params);
+				return;
+			}
+		}
+		const fallback = registry.find((r) => r.compiled.pattern === "menu");
+		if (fallback) {
+			root.replaceChildren();
+			document.dispatchEvent(new CustomEvent("poly:route", { detail: { path: "menu", params: {} } }));
+			fallback.handler(root, {});
+		}
+	}
+
+	function navigate(hash) {
+		const target = hash.startsWith("#") ? hash : `#${hash}`;
+		if (window.location.hash === target) {
+			resolve();
+		} else {
+			window.location.hash = target;
+		}
+	}
+
+	function start() {
+		window.addEventListener("hashchange", resolve);
+		resolve();
+	}
+
+	window.PolyRouter = { register, navigate, start, resolve };
 })();

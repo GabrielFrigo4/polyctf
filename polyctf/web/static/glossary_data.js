@@ -21,7 +21,7 @@
 			label: "Hipervisor",
 			cat: "Infraestrutura",
 			short: "Camada que cria e gerencia máquinas virtuais.",
-			desc: "Software ou recurso do processador que executa máquinas virtuais. Exemplos: KVM/QEMU no Linux, bhyve no FreeBSD, Hyper-V e WHPX no Windows, vmm no OpenBSD e NVMM no NetBSD.",
+			desc: "Software ou recurso do processador que executa máquinas virtuais. Exemplos: KVM/QEMU no Linux, bhyve no FreeBSD, QEMU + WHPX no Windows, vmm no OpenBSD e NVMM no NetBSD.",
 		},
 		{
 			key: "WHPX",

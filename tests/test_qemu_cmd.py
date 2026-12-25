@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from polyctf.core.hypervisor import (
     VmLaunchSpec,
@@ -33,7 +34,8 @@ class TestQemuAndHypervisor(unittest.TestCase):
                 port_forwards={22: 22221, 8081: 28081},
                 accel="tcg",
             )
-            cmd = build_qemu_cmd(spec)
+            with patch("sys.platform", "linux"):
+                cmd = build_qemu_cmd(spec)
             joined = " ".join(cmd)
             self.assertIn("-nographic", cmd)
             self.assertIn("restrict=on", joined)

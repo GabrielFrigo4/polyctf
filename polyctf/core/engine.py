@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +36,10 @@ from polyctf.core.hypervisor import (
     VmLaunchSpec,
     _is_windows,
     allocate_loopback_ports,
+    build_bhyve_cmd,
     build_qemu_cmd,
+    build_vmm_cmd,
+    default_vm_runtime,
     detect_host_accel,
     doctor,
     resolve_unix_socket_path,
@@ -335,16 +339,21 @@ class PolyCTFEngine:
         dry_run: bool = False,
         ram_mb: int = 1024,
         cpus: int = 2,
-        runtime: str = "qemu",
+        runtime: str | None = None,
         allow_system_containers: bool = False,
     ) -> dict[str, Any]:
-        """Prepare artifacts and launch or dry-run a track VM (QEMU) or system container."""
+        """Prepare artifacts and launch or dry-run a track VM (host native driver) or system container."""
         track = self.get_track(track_id)
         clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
-        clean_runtime = validate_identifier(runtime, "runtime")
+        clean_runtime = validate_identifier(runtime or default_vm_runtime(), "runtime")
         if clean_os not in track.supported_oses:
             raise PolyCTFSecurityError(f"OS {clean_os!r} not supported by {track.track_id}")
-        if clean_runtime != "qemu":
+        plat = sys.platform.lower()
+        if clean_runtime == "qemu" and plat.startswith("freebsd"):
+            raise PolyCTFSecurityError("QEMU não é suportado como driver de VM no FreeBSD; use bhyve.")
+        if clean_runtime == "qemu" and plat.startswith("openbsd"):
+            raise PolyCTFSecurityError("QEMU não é suportado como driver de VM no OpenBSD; use vmm.")
+        if clean_runtime not in ("qemu", "bhyve", "vmm"):
             return self._up_container(
                 track=track,
                 os_id=clean_os,
@@ -391,16 +400,30 @@ class PolyCTFEngine:
             uefi_required=img_spec.uefi_required,
             accel=accel,
         )
-        cmd = build_qemu_cmd(launch_spec)
         vm_name = f"polyctf-{track.track_id}-{clean_os}"
-        if _is_windows():
-            serial_sock = _extract_tcp_endpoint(cmd, "-serial")
-            monitor_sock = _extract_tcp_endpoint(cmd, "-monitor")
-            console_command = f"tcp://{serial_sock}"
+        if clean_runtime == "bhyve":
+            cmd = build_bhyve_cmd(launch_spec, dry_run=dry_run)
+            serial_sock = f"/dev/nmdm-{vm_name}-B"
+            monitor_sock = ""
+            console_command = f"cu -l {serial_sock}"
+            vm_bin = "bhyve"
+        elif clean_runtime == "vmm":
+            cmd = build_vmm_cmd(launch_spec)
+            serial_sock = ""
+            monitor_sock = ""
+            console_command = f"vmctl console {vm_name}"
+            vm_bin = "vmctl"
         else:
-            serial_sock = str(resolve_unix_socket_path(inst_dir, vm_name, "serial"))
-            monitor_sock = str(resolve_unix_socket_path(inst_dir, vm_name, "monitor"))
-            console_command = f"socat -,raw,echo=0 UNIX-CONNECT:{serial_sock}"
+            cmd = build_qemu_cmd(launch_spec, dry_run=dry_run)
+            if _is_windows():
+                serial_sock = _extract_tcp_endpoint(cmd, "-serial")
+                monitor_sock = _extract_tcp_endpoint(cmd, "-monitor")
+                console_command = f"tcp://{serial_sock}"
+            else:
+                serial_sock = str(resolve_unix_socket_path(inst_dir, vm_name, "serial"))
+                monitor_sock = str(resolve_unix_socket_path(inst_dir, vm_name, "monitor"))
+                console_command = f"socat -,raw,echo=0 UNIX-CONNECT:{serial_sock}"
+            vm_bin = launch_spec.qemu_binary
         ssh_command = f"ssh -p {ports[22]} {img_spec.default_user}@127.0.0.1"
 
         pid: int | None = None
@@ -408,8 +431,8 @@ class PolyCTFEngine:
         if not dry_run:
             base_img = base_image_path(self.images_dir, clean_os)
             create_cow_overlay(base_img, overlay)
-            if not shutil.which(launch_spec.qemu_binary):
-                raise FileNotFoundError(f"Missing hypervisor binary: {launch_spec.qemu_binary}")
+            if not shutil.which(vm_bin):
+                raise FileNotFoundError(f"Missing hypervisor binary: {vm_bin}")
             proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             pid = proc.pid
             status = "running"
@@ -418,7 +441,7 @@ class PolyCTFEngine:
             "track_id": track.track_id,
             "os_id": clean_os,
             "role": "target",
-            "runtime": "qemu",
+            "runtime": clean_runtime,
             "host_os": detect_container_host(),
             "pid": pid,
             "status": status,
@@ -507,7 +530,7 @@ class PolyCTFEngine:
         stopped = False
         if existing:
             inst_runtime = str(existing.get("runtime", "qemu"))
-            if inst_runtime == "qemu":
+            if inst_runtime in ("qemu", "bhyve", "vmm"):
                 stopped = stop_vm_pid(existing.get("pid"))
             else:
                 stop_cmd = stop_container_cmd(inst_runtime, f"polyctf-{clean_track}-{clean_os}")
@@ -524,7 +547,7 @@ class PolyCTFEngine:
         track_id: str,
         os_id: str,
         dry_run: bool = False,
-        runtime: str = "qemu",
+        runtime: str | None = None,
         allow_system_containers: bool = False,
     ) -> dict[str, Any]:
         """Stop an instance, discard its CoW overlay and seed ISO, and recreate cleanly."""
@@ -626,7 +649,12 @@ class PolyCTFEngine:
                 arena_role="client",
                 arena_mode="unix",
             )
-            cmd = build_qemu_cmd(vm_spec, dry_run=dry_run)
+            if runtime == "bhyve":
+                cmd = build_bhyve_cmd(vm_spec, dry_run=dry_run)
+            elif runtime == "vmm":
+                cmd = build_vmm_cmd(vm_spec)
+            else:
+                cmd = build_qemu_cmd(vm_spec, dry_run=dry_run)
         pid: int | None = None
         status = "dry-run"
         if not dry_run and cmd:
@@ -670,7 +698,7 @@ class PolyCTFEngine:
         stopped = False
         if existing:
             inst_runtime = str(existing.get("runtime", "qemu"))
-            if inst_runtime == "qemu":
+            if inst_runtime in ("qemu", "bhyve", "vmm"):
                 stopped = stop_vm_pid(existing.get("pid"))
             else:
                 stop_cmd = stop_container_cmd(inst_runtime, f"polyctf-attackbox-{existing['os_id']}")

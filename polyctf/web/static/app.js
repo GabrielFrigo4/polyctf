@@ -21,8 +21,9 @@
 
 	function delegate(ns, title) {
 		return (container, params) => {
-			if (window[ns] && typeof window[ns].render === "function")
+			if (window[ns] && typeof window[ns].render === "function") {
 				return window[ns].render(container, params || {});
+			}
 			container.append(
 				box(
 					"section",
@@ -36,10 +37,35 @@
 		};
 	}
 
+	async function refreshDoctorPill(existingDoctor) {
+		const pill = document.getElementById("doctor-pill");
+		if (!pill) return null;
+		const info = existingDoctor || (await apiGet("/api/doctor").catch(() => null));
+		if (!info) {
+			pill.textContent = "Diagnóstico: indisponível";
+			pill.className = "pill pill-doctor pill-warn";
+			return null;
+		}
+		const osLabel = info.host_os || info.platform || "host";
+		const driver = info.vm_driver || info.accel || "vm";
+		if (info.ready) {
+			pill.textContent = `Host OK · ${osLabel} (${driver})`;
+			pill.className = "pill pill-doctor pill-ok";
+		} else {
+			pill.textContent = `Host Pendente · ${osLabel} (${driver})`;
+			pill.className = "pill pill-doctor pill-warn";
+		}
+		return info;
+	}
+
 	function wireTopbar() {
 		const port = getMeta("polyctf-port");
 		const addr = document.getElementById("topbar-addr");
 		if (addr && port) addr.textContent = `127.0.0.1:${port}`;
+		const doctorPill = document.getElementById("doctor-pill");
+		if (doctorPill) {
+			doctorPill.addEventListener("click", () => navigate("#options"));
+		}
 		const btn = document.getElementById("shutdown-topbar");
 		if (!btn) return;
 		let armed = false;
@@ -88,15 +114,20 @@
 		window.PolyStore.applyTheme();
 		wireTopbar();
 		wireEscapeNavigation();
-		const cat = await apiGet("/api/catalog").catch(() => null);
+		const [cat] = await Promise.all([
+			apiGet("/api/catalog").catch(() => null),
+			window.PolyStore.refreshRuntime().catch(() => null),
+			refreshDoctorPill(),
+		]);
 		const extra = cat && Array.isArray(cat.vm_oses) ? cat.vm_oses : [];
 		window.PolyAttackBox.initAttackBox([...new Set([...OS_FALLBACK, ...extra])]);
-		register("menu", (c) => window.PolyMenu.render(c));
+		register("menu", delegate("PolyMenu", "Menu Principal"));
 		register("select/:kind", (c, p) => window.PolySelect.render(c, p));
 		register("lobby/:trackId", (c, p) => window.PolyLobby.render(c, p));
 		register("op/:trackId/:osId/:level", (c, p) => window.PolyOps.render(c, p));
 		register("academy", delegate("PolyAcademy", "Academia PolyCTF"));
 		register("prologue", delegate("PolyPrologue", "Jornada 0: Sun Tzu"));
+		register("almanac/manual/:manualTrackId", delegate("PolyAlmanac", "Almanaque"));
 		register("almanac/:term", delegate("PolyAlmanac", "Almanaque"));
 		register("almanac", delegate("PolyAlmanac", "Almanaque"));
 		register("options", delegate("PolyOptions", "Opções"));
@@ -107,5 +138,6 @@
 		start();
 	}
 
+	window.PolyApp = { refreshDoctorPill };
 	document.addEventListener("DOMContentLoaded", init);
 })();

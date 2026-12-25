@@ -15,7 +15,7 @@
 			["ntoskrnl + DLLs", "ucrtbase -> ntdll", "Cadeia de 3 DLLs até o kernel NT."],
 			["PowerShell / CMD", "Win32 / MSYS2", "Userland Windows nativo + ferramentas POSIX opcionais."],
 			["SCM", "services.msc", "Gerenciador central de serviços do Windows."],
-			["Hyper-V / WHPX", "AppContainer", "Virtualização nativa e WHPX no Windows Home/Pro."],
+			["QEMU + WHPX", "AppContainer", "Virtualização nativa e WHPX no Windows Home/Pro."],
 			["winget / scoop", "Pacotes", "Gerenciadores modernos de pacotes no Windows."],
 		]),
 		...col(261, "lin", "Linux", "Kernel + Distro", "Ordem canônica #2. Kernel único com userland modular por distribuição.", [

@@ -18,6 +18,10 @@
 		};
 	}
 
+	function edge(from, to, dashed) {
+		return [from, to, Boolean(dashed)];
+	}
+
 	function col(x, id, head, htext, subs, width) {
 		const w = width || 195;
 		return [node(id, [x, 20, w, 50], head[0], head[1], htext, "hd")].concat(
@@ -63,5 +67,5 @@
 		}
 	}
 
-	window.PolyAcademyData = { modules, MAX_TEXT, node, col, sanity, register };
+	window.PolyAcademyData = { modules, MAX_TEXT, node, edge, col, sanity, register };
 })();

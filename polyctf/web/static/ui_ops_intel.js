@@ -73,7 +73,7 @@
 		const viewer = el("pre", { class: "doc" }, "Selecione um arquivo acima.");
 		const load = (name) => {
 			viewer.textContent = `Carregando ${name}...`;
-			api(`/api/leaks/${encodeURIComponent(track.id)}?file=${encodeURIComponent(name)}`)
+			api(`/api/leaks/${encodeURIComponent(track.id)}/${encodeURIComponent(name)}`)
 				.then((data) => { viewer.textContent = data.content || ""; })
 				.catch((err) => { viewer.textContent = `Erro: ${err.message}`; });
 		};
@@ -139,14 +139,16 @@
 		return wrap;
 	}
 
-	function writeupPanel(track) {
+	function writeupPanel(track, osId) {
 		const wrap = box("intel-body");
 		const holder = box("md-slot");
 		const btn = button("Abrir Writeup Oficial", async () => {
 			btn.disabled = true;
 			holder.replaceChildren(el("p", { class: "muted" }, "Verificando desbloqueio..."));
 			try {
-				const data = await api(`/api/writeup/${encodeURIComponent(track.id)}`);
+				const lvl = (track.levels && track.levels[0] && track.levels[0].number) || 1;
+				const targetOs = osId || (track.supported_oses && track.supported_oses[0]) || 'debian';
+				const data = await api(`/api/writeup/${encodeURIComponent(track.id)}/${encodeURIComponent(targetOs)}/${lvl}`);
 				holder.replaceChildren(
 					createDocView(data.content || "", { emptyText: "Writeup vazio.", initialMode: "formatted" }),
 				);
@@ -174,7 +176,7 @@
 		if ((track.leak_files || []).length) {
 			tabs.push({ id: "leaks", label: "Leaks", render: () => leaksPanel(track) });
 		}
-		tabs.push({ id: "writeup", label: "Writeup", render: () => writeupPanel(track) });
+		tabs.push({ id: "writeup", label: "Writeup", render: () => writeupPanel(track, osId) });
 		if (hqCard) {
 			tabs.push({ id: "hq", label: "Operador HQ", render: () => hqCard });
 		}
@@ -216,5 +218,5 @@
 		return card;
 	}
 
-	window.PolyOpsIntel = { buildIntelTabs, almanacPanel };
+	window.PolyOpsIntel = { buildIntelTabs, almanacPanel, render: buildIntelTabs };
 })();
