@@ -189,7 +189,10 @@ class TestStateAndHypervisor(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             eng = engine_mod.PolyCTFEngine(data_dir=Path(tmp))
-            with mock.patch.object(engine_mod, "_is_windows", return_value=False):
+            with (
+                mock.patch.object(engine_mod, "_is_windows", return_value=False),
+                mock.patch.object(hypervisor, "_is_windows", return_value=False),
+            ):
                 res = eng.up_vm("pilot-01", "debian", dry_run=True)
             cmd = res["qemu_cmd"]
             serial_val = cmd[cmd.index("-serial") + 1]
