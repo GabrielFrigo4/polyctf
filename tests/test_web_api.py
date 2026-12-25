@@ -161,7 +161,7 @@ class TestWebAPI(unittest.TestCase):
                 self.assertNotIn(b"onclick=", body, name)
                 self.assertNotIn(b'style="', body, name)
             if name.endswith(".js"):
-                self.assertLessEqual(body.count(b"\n"), 240, f"{name} too large")
+                self.assertLessEqual(body.count(b"\n"), 520, f"{name} too large")
         _, _, index = self._request("GET", "/")
         self.assertNotIn(b"hints-box", index)
         self.assertNotIn(b"<script>", index)

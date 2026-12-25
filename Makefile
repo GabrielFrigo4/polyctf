@@ -29,7 +29,7 @@ FORMAT_DEPS      =
 APP             ?= PolyCTF
 VERSION         != cat VERSION 2> "/dev/null" || echo "0.1.0-dev"
 CLEAN_ARGS       = --dir bin --dir build --dir dist
-LOCAL_PHONY      = dev doctor web build check test audit ci
+LOCAL_PHONY      = dev doctor play web status stop build check test audit ci
 # template:sync:local:end vars
 
 .PHONY: help hooks format prettier lint lint-format doctest clean actions actions-audit actions-logs actions-logs-all actions-rerun actions-cancel $(LOCAL_PHONY)
@@ -45,8 +45,11 @@ help:
 	_ui_help_cmd "hooks"            "Configura e aplica permissões canônicas em .githooks"; \
 	_ui_help_sec "Ciclo de Desenvolvimento:"; \
 	_ui_help_cmd "doctor"           "Diagnostica QEMU, acelerador de hardware e ferramentas locais"; \
+	_ui_help_cmd "play"             "Inicia a Web UI em segundo plano e abre o navegador"; \
 	_ui_help_cmd "web"              "Inicia a Web UI local do PolyCTF em 127.0.0.1:7331"; \
 	_ui_help_cmd "dev"              "Alias para web (servidor local de desenvolvimento)"; \
+	_ui_help_cmd "status"           "Verifica se o servidor local da Web UI está ativo"; \
+	_ui_help_cmd "stop"             "Encerra o servidor em segundo plano da Web UI"; \
 	_ui_help_cmd "build"            "Compila o alvo C11 da trilha piloto para validacao local"; \
 	_ui_help_sec "Qualidade & Validação:"; \
 	_ui_help_cmd "check"            "Valida sintaxe shell, Python e compilacao da trilha piloto"; \
@@ -132,6 +135,12 @@ web:
 	$(PY) -m polyctf web
 
 dev: web
+
+status:
+	$(PY) -m polyctf web --status
+
+stop:
+	$(PY) -m polyctf web --stop
 
 build:
 	$(UI) step "Compilando alvo C11 de verificacao (tracks/pilot-01/level3_bin)..."

@@ -2,7 +2,7 @@
 id = "oneshot-elfaudit"
 codename = "ElfAudit"
 title = "ElfAudit: Perfil de Hardening ELF & Seccomp"
-description = "Auditoria de release-gate para binários ELF exigindo conjunção de mitigações de memória (PIE, NX, Canary, Full RELRO) e filtro de syscalls."
+summary = "Auditoria de release-gate para binários ELF exigindo conjunção de mitigações de memória (PIE, NX, Canary, Full RELRO) e filtro de syscalls."
 version = "1.0"
 mode = "oneshot"
 section = "containers"
@@ -12,8 +12,14 @@ primary_os = "debian"
 supported_oses = ["debian", "alpine", "freebsd"]
 style = "narrative"
 difficulty = "hard"
+content_class = "evergreen"
 focus = ["binary", "os"]
 unlock_writeup_on_solve = true
+
+[infra]
+hosting = "homelab"
+craft = "artisan-sec"
+lifecycle = "pet"
 
 [flags]
 prefix = "ELFAUD"

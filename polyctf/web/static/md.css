@@ -8,7 +8,7 @@
 	display: inline-flex;
 	gap: 6px;
 	align-self: flex-end;
-	background: rgba(15, 23, 42, 0.65);
+	background: var(--panel-alt);
 	border: 1px solid var(--border);
 	border-radius: 8px;
 	padding: 3px;
@@ -24,15 +24,21 @@
 	cursor: pointer;
 }
 
+.md-mode-btn:hover {
+	color: var(--text);
+}
+
 .md-mode-btn.active {
-	background: rgba(56, 189, 248, 0.16);
+	background: color-mix(in srgb, var(--accent) 18%, var(--panel));
 	border-color: var(--accent);
-	color: var(--fg);
+	color: var(--text);
+	font-weight: 600;
 }
 
 .md-body {
 	line-height: 1.62;
 	font-size: 0.93rem;
+	color: var(--text);
 }
 
 .md-h2 {
@@ -44,7 +50,7 @@
 .md-h3 {
 	margin: 12px 0 6px;
 	font-size: 1.02rem;
-	color: var(--fg);
+	color: var(--text);
 }
 
 .md-h4 {
@@ -66,7 +72,8 @@
 }
 
 .md-code {
-	background: #060b14;
+	background: var(--code-bg);
+	color: var(--code-text);
 	border: 1px solid var(--border);
 	border-radius: 8px;
 	padding: 10px 12px;
@@ -77,8 +84,9 @@
 }
 
 .md-inline-code {
-	background: rgba(56, 189, 248, 0.12);
-	border: 1px solid rgba(56, 189, 248, 0.25);
+	background: color-mix(in srgb, var(--accent) 14%, var(--panel-alt));
+	color: var(--text);
+	border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
 	border-radius: 4px;
 	padding: 1px 5px;
 	font-family: var(--mono);
@@ -89,8 +97,9 @@
 	margin: 10px 0;
 	padding: 8px 12px;
 	border-left: 3px solid var(--accent);
-	background: rgba(56, 189, 248, 0.06);
+	background: color-mix(in srgb, var(--accent) 8%, var(--panel-alt));
 	border-radius: 0 6px 6px 0;
+	color: var(--text);
 }
 
 .md-quote p {
@@ -107,11 +116,12 @@
 	margin: 0;
 	white-space: pre-wrap;
 	word-break: break-word;
+	color: var(--code-text);
 }
 
 .ac-article-section {
 	margin-top: 16px;
-	background: var(--surface);
+	background: var(--panel);
 	border: 1px solid var(--border);
 	border-radius: 12px;
 	padding: 16px;

@@ -11,9 +11,15 @@ supported_oses = ["omnios"]
 
 mode = "track"
 difficulty = "hard"
+content_class = "evergreen"
 focus = ["os"]
 host_os = "any"
 unlock_writeup_on_solve = true
+
+[infra]
+hosting = "homelab"
+craft = "enterprise-sec"
+lifecycle = "pet"
 
 [flags]
 dynamic_dir = "/var/lib/polyctf"

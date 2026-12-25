@@ -136,6 +136,8 @@ class PolyCTFEngine:
         if focus:
             clean_focus = focus.strip().lower()
             tracks = [t for t in tracks if clean_focus in t.focus]
+        diff_order = {"sandbox": 0, "tutorial": 1, "easy": 2, "medium": 3, "hard": 4}
+        tracks.sort(key=lambda t: (diff_order.get(t.difficulty, 99), t.codename.lower(), t.track_id))
         return tracks
 
     def get_track(self, track_id: str) -> TrackSpec:

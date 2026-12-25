@@ -184,7 +184,7 @@ def load_track(track_dir: Path) -> TrackSpec:
         raise PolyCTFSecurityError("track.toml missing [track] table")
     track_id = validate_identifier(meta.get("id"), "track.id")
     codename = str(meta.get("codename", track_id)).strip()
-    summary = str(meta.get("summary", "")).strip()
+    summary = str(meta.get("summary") or meta.get("description") or "").strip()
     version = str(meta.get("version", "1.0")).strip()
     raw_oses = meta.get("supported_oses", [])
     if not isinstance(raw_oses, list) or not raw_oses:

@@ -5,6 +5,7 @@ summary = "Audite uma API de relatórios corporativos onde o cabeçalho de organ
 version = "1.0"
 mode = "oneshot"
 difficulty = "medium"
+content_class = "evergreen"
 focus = ["backend", "logic"]
 section = "containers"
 runtime = "incus"
@@ -13,6 +14,11 @@ primary_os = "debian"
 supported_oses = ["debian", "alpine", "freebsd"]
 style = "narrative"
 unlock_writeup_on_solve = true
+
+[infra]
+hosting = "cloud"
+craft = "enterprise-sec"
+lifecycle = "drifted"
 
 [flags]
 dynamic_dir = "/var/lib/polyctf"

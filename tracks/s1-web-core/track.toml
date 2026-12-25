@@ -10,9 +10,15 @@ supported_oses = ["debian", "rocky", "alpine", "freebsd", "devuan", "omnios"]
 
 mode = "track"
 difficulty = "easy"
+content_class = "evergreen"
 focus = ["frontend", "backend", "logic"]
 host_os = "any"
 unlock_writeup_on_solve = true
+
+[infra]
+hosting = "paas"
+craft = "ai-assisted"
+lifecycle = "cattle"
 
 [flags]
 dynamic_dir = "/var/lib/polyctf"

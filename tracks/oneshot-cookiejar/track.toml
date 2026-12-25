@@ -2,7 +2,7 @@
 id = "oneshot-cookiejar"
 codename = "CookieJar"
 title = "CookieJar: Sessão Assinada no Cliente"
-description = "Auditoria de sessão web onde atributos de permissão são confiados ao navegador sem assinatura HMAC."
+summary = "Auditoria de sessão web onde atributos de permissão são confiados ao navegador sem assinatura HMAC."
 version = "1.0"
 mode = "oneshot"
 section = "containers"
@@ -12,8 +12,14 @@ primary_os = "debian"
 supported_oses = ["debian", "alpine", "freebsd"]
 style = "narrative"
 difficulty = "easy"
+content_class = "evergreen"
 focus = ["frontend", "logic"]
 unlock_writeup_on_solve = true
+
+[infra]
+hosting = "paas"
+craft = "ai-vibe"
+lifecycle = "cattle"
 
 [flags]
 prefix = "COOKIE"

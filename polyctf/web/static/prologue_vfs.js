@@ -6,7 +6,13 @@
 	const NODES = {
 		"/": { type: "dir", mode: "drwxr-xr-x", uid: "root", gid: "root", size: 4096 },
 		"/home": { type: "dir", mode: "drwxr-xr-x", uid: "root", gid: "root", size: 4096 },
-		"/home/recruta": { type: "dir", mode: "drwxr-xr-x", uid: "recruta", gid: "recruta", size: 4096 },
+		"/home/recruta": {
+			type: "dir",
+			mode: "drwxr-xr-x",
+			uid: "recruta",
+			gid: "recruta",
+			size: 4096,
+		},
 		"/home/recruta/briefing.txt": {
 			type: "file",
 			mode: "-rw-r--r--",
@@ -27,10 +33,17 @@
 			uid: "recruta",
 			gid: "recruta",
 			size: 74,
-			content: "export USER=recruta\nexport HOME=/home/recruta\nexport PATH=/usr/bin:/bin",
+			content:
+				"export USER=recruta\nexport HOME=/home/recruta\nexport PATH=/usr/bin:/bin",
 		},
 		"/srv": { type: "dir", mode: "drwxr-xr-x", uid: "root", gid: "root", size: 4096 },
-		"/srv/ledger": { type: "dir", mode: "drwxr-xr-x", uid: "ledger", gid: "audit", size: 4096 },
+		"/srv/ledger": {
+			type: "dir",
+			mode: "drwxr-xr-x",
+			uid: "ledger",
+			gid: "audit",
+			size: 4096,
+		},
 		"/srv/ledger/ledger.conf": {
 			type: "file",
 			mode: "-rw-r--r--",
@@ -46,7 +59,13 @@
 				"handoff_dir=/srv/ledger/pub",
 			].join("\n"),
 		},
-		"/srv/ledger/bin": { type: "dir", mode: "drwxr-xr-x", uid: "root", gid: "root", size: 4096 },
+		"/srv/ledger/bin": {
+			type: "dir",
+			mode: "drwxr-xr-x",
+			uid: "root",
+			gid: "root",
+			size: 4096,
+		},
 		"/srv/ledger/bin/ledger-agent": {
 			type: "bin",
 			mode: "-rwxr-xr-x",
@@ -60,7 +79,13 @@
 				"fallback_export=/srv/ledger/pub/handoff.txt",
 			],
 		},
-		"/srv/ledger/secret": { type: "dir", mode: "drwxr-x---", uid: "ledger", gid: "audit", size: 4096 },
+		"/srv/ledger/secret": {
+			type: "dir",
+			mode: "drwxr-x---",
+			uid: "ledger",
+			gid: "audit",
+			size: 4096,
+		},
 		"/srv/ledger/secret/token": {
 			type: "file",
 			mode: "-rw-r-----",
@@ -70,7 +95,13 @@
 			denied: true,
 			content: "",
 		},
-		"/srv/ledger/pub": { type: "dir", mode: "drwxr-xr-x", uid: "ledger", gid: "audit", size: 4096 },
+		"/srv/ledger/pub": {
+			type: "dir",
+			mode: "drwxr-xr-x",
+			uid: "ledger",
+			gid: "audit",
+			size: 4096,
+		},
 		"/srv/ledger/pub/handoff.txt": {
 			type: "file",
 			mode: "-rw-r--r--",
@@ -91,7 +122,8 @@
 			uid: "root",
 			gid: "root",
 			size: 98,
-			content: 'NAME="PolyCTF Sandbox Linux"\nID=polyctf\nPRETTY_NAME="PolyCTF Sun Tzu Lab"',
+			content:
+				'NAME="PolyCTF Sandbox Linux"\nID=polyctf\nPRETTY_NAME="PolyCTF Sun Tzu Lab"',
 		},
 	};
 
@@ -110,7 +142,12 @@
 
 	function normalize(cwd, raw) {
 		if (!raw || raw === ".") return cwd;
-		let path = raw === "~" ? "/home/recruta" : raw.startsWith("~/") ? `/home/recruta/${raw.slice(2)}` : raw;
+		let path =
+			raw === "~"
+				? "/home/recruta"
+				: raw.startsWith("~/")
+					? `/home/recruta/${raw.slice(2)}`
+					: raw;
 		if (!path.startsWith("/")) path = `${cwd === "/" ? "" : cwd}/${path}`;
 		const out = [];
 		path.split("/").forEach((part) => {

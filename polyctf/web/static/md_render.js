@@ -8,7 +8,8 @@
 		let last = 0;
 		let m;
 		while ((m = re.exec(text)) !== null) {
-			if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+			if (m.index > last)
+				parent.appendChild(document.createTextNode(text.slice(last, m.index)));
 			const tok = m[0];
 			if (tok.startsWith("`")) {
 				parent.appendChild(el("code", { class: "md-inline-code" }, tok.slice(1, -1)));
@@ -21,10 +22,15 @@
 				const parts = inner.split("|");
 				const key = parts[0].trim();
 				const label = (parts[1] || parts[0]).trim();
-				const btn = el("button", { type: "button", class: "gloss-term", title: `Ver "${key}" no Glossário` }, label);
+				const btn = el(
+					"button",
+					{ type: "button", class: "gloss-term", title: `Ver "${key}" no Glossário` },
+					label,
+				);
 				btn.addEventListener("click", () => {
 					if (onTermClick) onTermClick(key);
-					else if (window.PolyRouter) window.PolyRouter.navigate(`#almanac/${encodeURIComponent(key)}`);
+					else if (window.PolyRouter)
+						window.PolyRouter.navigate(`#almanac/${encodeURIComponent(key)}`);
 				});
 				parent.appendChild(btn);
 			} else if (tok.startsWith("[")) {
@@ -43,7 +49,12 @@
 	}
 
 	function parseCells(line) {
-		return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+		return line
+			.trim()
+			.replace(/^\|/, "")
+			.replace(/\|$/, "")
+			.split("|")
+			.map((c) => c.trim());
 	}
 
 	function isTableSep(line) {
@@ -56,7 +67,9 @@
 		container.replaceChildren();
 		const text = String(markdown || "").replace(/\r\n/g, "\n");
 		if (!text.trim()) {
-			container.appendChild(el("p", { class: "muted" }, options.emptyText || "Sem conteúdo."));
+			container.appendChild(
+				el("p", { class: "muted" }, options.emptyText || "Sem conteúdo."),
+			);
 			return;
 		}
 		const lines = text.split("\n");
@@ -64,7 +77,10 @@
 		while (i < lines.length) {
 			const line = lines[i];
 			const trimmed = line.trim();
-			if (!trimmed) { i += 1; continue; }
+			if (!trimmed) {
+				i += 1;
+				continue;
+			}
 			if (trimmed.startsWith("```")) {
 				const lang = trimmed.slice(3).trim();
 				const buf = [];
@@ -163,7 +179,12 @@
 				!/^[-*]\s+/.test(lines[i].trim()) &&
 				!/^\d+\.\s+/.test(lines[i].trim())
 			) {
-				if (lines[i].trim().includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) break;
+				if (
+					lines[i].trim().includes("|") &&
+					i + 1 < lines.length &&
+					isTableSep(lines[i + 1])
+				)
+					break;
 				para.push(lines[i].trim());
 				i += 1;
 			}
@@ -180,10 +201,11 @@
 		const body = box("md-body");
 		const fmtBtn = button("Formatado", () => setMode("formatted"), "md-mode-btn");
 		const rawBtn = button("Markdown bruto", () => setMode("raw"), "md-mode-btn");
-		const toolbar = el("div", { class: "md-toolbar", role: "group", "aria-label": "Modo de visualização" }, [
-			fmtBtn,
-			rawBtn,
-		]);
+		const toolbar = el(
+			"div",
+			{ class: "md-toolbar", role: "group", "aria-label": "Modo de visualização" },
+			[fmtBtn, rawBtn],
+		);
 		if (bindRovingKeys) bindRovingKeys(toolbar, ".md-mode-btn", "horizontal");
 
 		function setMode(next) {
@@ -195,7 +217,9 @@
 			if (mode === "formatted") {
 				render(body, markdownText, options);
 			} else {
-				body.replaceChildren(el("pre", { class: "doc md-raw" }, markdownText || options.emptyText || ""));
+				body.replaceChildren(
+					el("pre", { class: "doc md-raw" }, markdownText || options.emptyText || ""),
+				);
 			}
 		}
 

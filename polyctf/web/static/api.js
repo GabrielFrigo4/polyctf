@@ -2,10 +2,44 @@
 	"use strict";
 
 	const HTML_TAGS = new Set([
-		"a", "article", "aside", "button", "code", "details", "div", "footer", "form",
-		"h1", "h2", "h3", "h4", "header", "hr", "input", "label", "li", "main", "nav",
-		"ol", "optgroup", "option", "p", "pre", "section", "select", "span", "strong",
-		"summary", "table", "tbody", "td", "textarea", "th", "thead", "tr", "ul",
+		"a",
+		"article",
+		"aside",
+		"button",
+		"code",
+		"details",
+		"div",
+		"footer",
+		"form",
+		"h1",
+		"h2",
+		"h3",
+		"h4",
+		"header",
+		"hr",
+		"input",
+		"label",
+		"li",
+		"main",
+		"nav",
+		"ol",
+		"optgroup",
+		"option",
+		"p",
+		"pre",
+		"section",
+		"select",
+		"span",
+		"strong",
+		"summary",
+		"table",
+		"tbody",
+		"td",
+		"textarea",
+		"th",
+		"thead",
+		"tr",
+		"ul",
 	]);
 
 	function appendChildSafe(node, child) {
@@ -153,7 +187,10 @@
 			typeof attrsOrKids === "object" &&
 			!(attrsOrKids instanceof Node) &&
 			!Array.isArray(attrsOrKids);
-		if (HTML_TAGS.has(tagOrClass) && (isPlainObj || attrsOrKids === null || attrsOrKids === undefined)) {
+		if (
+			HTML_TAGS.has(tagOrClass) &&
+			(isPlainObj || attrsOrKids === null || attrsOrKids === undefined)
+		) {
 			const node = el(tagOrClass, isPlainObj ? attrsOrKids : null);
 			kids.forEach((k) => appendChildSafe(node, k));
 			return node;
@@ -174,9 +211,10 @@
 			cls = typeof clsOrClick === "string" ? clsOrClick : "";
 			onClick = typeof clickOrCls === "function" ? clickOrCls : null;
 		}
-		const fullCls = cls.split(/\s+/).includes("btn") || cls.split(/\s+/).includes("pill")
-			? cls
-			: `btn ${cls}`.trim();
+		const fullCls =
+			cls.split(/\s+/).includes("btn") || cls.split(/\s+/).includes("pill")
+				? cls
+				: `btn ${cls}`.trim();
 		const b = el("button", Object.assign({ type: "button", class: fullCls }, attrs), label);
 		if (onClick) b.addEventListener("click", onClick);
 		return b;

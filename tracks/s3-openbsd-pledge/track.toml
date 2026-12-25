@@ -11,9 +11,15 @@ supported_oses = ["openbsd"]
 
 mode = "track"
 difficulty = "hard"
+content_class = "evergreen"
 focus = ["os", "backend"]
 host_os = "any"
 unlock_writeup_on_solve = true
+
+[infra]
+hosting = "vps"
+craft = "artisan-sec"
+lifecycle = "pet"
 
 [flags]
 dynamic_dir = "/var/lib/polyctf"

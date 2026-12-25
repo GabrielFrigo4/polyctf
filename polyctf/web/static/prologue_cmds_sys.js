@@ -52,7 +52,9 @@
 				out: "✔ Flag validada! Jornada 0 concluída: você dominou reconhecimento, permissões e busca no terreno.",
 			};
 		}
-		return { out: "✖ Flag incorreta. Dica: procure arquivos legíveis em /srv/ledger/pub com find ou grep." };
+		return {
+			out: "✖ Flag incorreta. Dica: procure arquivos legíveis em /srv/ledger/pub com find ou grep.",
+		};
 	}
 
 	window.PolyPrologueCmdsSys = {
@@ -70,7 +72,9 @@
 		ldd: cmdLdd,
 		"trace-summary": cmdTrace,
 		history: (_a, ctx) => ({
-			out: ctx.history.map((cmd, idx) => `${String(idx + 1).padStart(3, " ")}  ${cmd}`).join("\n"),
+			out: ctx.history
+				.map((cmd, idx) => `${String(idx + 1).padStart(3, " ")}  ${cmd}`)
+				.join("\n"),
 		}),
 		clear: () => ({ out: "", clear: true }),
 		help: () => ({ out: HELP_TEXT }),

@@ -11,9 +11,15 @@ supported_oses = ["netbsd"]
 
 mode = "track"
 difficulty = "hard"
+content_class = "evergreen"
 focus = ["os", "binary"]
 host_os = "any"
 unlock_writeup_on_solve = true
+
+[infra]
+hosting = "homelab"
+craft = "artisan-sec"
+lifecycle = "pet"
 
 [flags]
 dynamic_dir = "/var/lib/polyctf"

@@ -37,7 +37,9 @@
 			const params = entry.compiled.match(raw);
 			if (params !== null) {
 				root.replaceChildren();
-				document.dispatchEvent(new CustomEvent("poly:route", { detail: { path: raw, params } }));
+				document.dispatchEvent(
+					new CustomEvent("poly:route", { detail: { path: raw, params } }),
+				);
 				entry.handler(root, params);
 				return;
 			}
@@ -45,7 +47,9 @@
 		const fallback = registry.find((r) => r.compiled.pattern === "menu");
 		if (fallback) {
 			root.replaceChildren();
-			document.dispatchEvent(new CustomEvent("poly:route", { detail: { path: "menu", params: {} } }));
+			document.dispatchEvent(
+				new CustomEvent("poly:route", { detail: { path: "menu", params: {} } }),
+			);
 			fallback.handler(root, {});
 		}
 	}

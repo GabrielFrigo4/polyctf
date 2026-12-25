@@ -1,7 +1,20 @@
 (() => {
 	"use strict";
 
-	const { el, box, bindRovingKeys, apiShutdown } = window.PolyAPI;
+	const { el, box, apiShutdown } = window.PolyAPI;
+	let activeKeyHandler = null;
+	let activeRouteCleanup = null;
+
+	function detachMenuKeys() {
+		if (activeKeyHandler) {
+			document.removeEventListener("keydown", activeKeyHandler);
+			activeKeyHandler = null;
+		}
+		if (activeRouteCleanup) {
+			document.removeEventListener("poly:route", activeRouteCleanup);
+			activeRouteCleanup = null;
+		}
+	}
 
 	function buildItems(lastOp) {
 		return [
@@ -9,43 +22,48 @@
 				id: "continue",
 				glyph: "▶",
 				title: "Continuar",
-				desc: lastOp ? `Retomar ${lastOp.codename || lastOp.id}` : "Nenhuma operação em andamento.",
-				hash: lastOp ? (lastOp.hash || `#op/${lastOp.id}/${lastOp.osId || "debian"}/${lastOp.level || 1}`) : null,
+				desc: lastOp
+					? `Retomar ${lastOp.codename || lastOp.id}`
+					: "Nenhuma operação em andamento.",
+				hash: lastOp
+					? lastOp.hash ||
+						`#op/${lastOp.id}/${lastOp.osId || "debian"}/${lastOp.level || 1}`
+					: null,
 				disabled: !lastOp,
 			},
 			{
 				id: "campaign",
 				glyph: "I",
 				title: "Trilhas",
-				desc: "Trilhas multi-sistema operacional em níveis progressivos.",
+				desc: "Campanhas multi-sistema com progressão em níveis.",
 				hash: "#select/campaign",
 			},
 			{
 				id: "oneshot",
 				glyph: "II",
 				title: "Desafios",
-				desc: "Desafios completos e verificáveis por camada e dificuldade.",
+				desc: "Missões independentes e verificáveis por camada e dificuldade.",
 				hash: "#select/oneshot",
 			},
 			{
 				id: "academy",
 				glyph: "III",
 				title: "Academia",
-				desc: "Mapas visuais, artigos completos e terminal prático Sun Tzu.",
+				desc: "Mapas visuais interativos, artigos técnicos e terminal Sun Tzu.",
 				hash: "#academy",
 			},
 			{
 				id: "almanac",
 				glyph: "IV",
 				title: "Almanaque",
-				desc: "Glossário, sistemas, ferramentas e manuais em Markdown.",
+				desc: "Glossário, matriz de sistemas, ferramentas e manuais em Markdown.",
 				hash: "#almanac",
 			},
 			{
 				id: "options",
 				glyph: "V",
 				title: "Opções",
-				desc: "Diagnóstico, teste de ambiente, tema e preferências.",
+				desc: "Diagnóstico do host, importação de pacotes, tema e sessão.",
 				hash: "#options",
 			},
 			{
@@ -58,6 +76,39 @@
 		];
 	}
 
+	function attachMenuKeys(list) {
+		detachMenuKeys();
+		activeKeyHandler = (evt) => {
+			if (!list.isConnected) {
+				detachMenuKeys();
+				return;
+			}
+			if (evt.altKey || evt.ctrlKey || evt.metaKey) return;
+			const key = evt.key;
+			if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End")
+				return;
+			const items = Array.from(list.querySelectorAll(".menu-btn:not(:disabled)"));
+			if (!items.length) return;
+			evt.preventDefault();
+			const cur = items.indexOf(document.activeElement);
+			let next = 0;
+			if (key === "ArrowDown") next = cur === -1 ? 0 : (cur + 1) % items.length;
+			else if (key === "ArrowUp")
+				next = cur === -1 ? items.length - 1 : (cur - 1 + items.length) % items.length;
+			else if (key === "Home") next = 0;
+			else if (key === "End") next = items.length - 1;
+			items[next].focus();
+		};
+		activeRouteCleanup = (evt) => {
+			const routePath = evt && evt.detail && evt.detail.path;
+			if (routePath && routePath !== "menu") {
+				detachMenuKeys();
+			}
+		};
+		document.addEventListener("keydown", activeKeyHandler);
+		document.addEventListener("poly:route", activeRouteCleanup);
+	}
+
 	function renderMenu(root, opts) {
 		const store = (opts && opts.store) || window.PolyStore;
 		const router = (opts && opts.router) || window.PolyRouter;
@@ -67,7 +118,11 @@
 
 		const hero = box("hero", [
 			el("h1", { class: "title-glow" }, "POLYCTF"),
-			el("p", { class: "subtitle" }, "Orquestrador local offline de captura de bandeira multi-sistema"),
+			el(
+				"p",
+				{ class: "subtitle" },
+				"Orquestrador local offline de captura de bandeira multi-sistema",
+			),
 			el(
 				"div",
 				{ class: "hero-stats" },
@@ -84,12 +139,15 @@
 				"button",
 				{
 					type: "button",
-					class: `menu-btn${item.disabled ? " is-disabled" : ""}`,
+					class: `menu-btn${item.disabled ? " is-disabled" : ""}${item.id === "continue" && !item.disabled ? " menu-continue" : ""}`,
 					"data-menu-id": item.id,
 				},
 				[
 					el("span", { class: "menu-glyph", "aria-hidden": "true" }, item.glyph),
-					el("span", { class: "menu-copy" }, [el("span", { class: "menu-title" }, item.title), descEl]),
+					el("span", { class: "menu-copy" }, [
+						el("span", { class: "menu-title" }, item.title),
+						descEl,
+					]),
 				],
 			);
 			if (item.disabled) {
@@ -98,7 +156,8 @@
 				btn.addEventListener("click", async () => {
 					if (!armedExit) {
 						armedExit = true;
-						descEl.textContent = "Clique novamente ou aperte Enter para encerrar o servidor.";
+						descEl.textContent =
+							"Clique novamente ou aperte Enter para encerrar o servidor.";
 						btn.classList.add("is-armed");
 						return;
 					}
@@ -112,9 +171,9 @@
 			list.appendChild(btn);
 		});
 
-		bindRovingKeys(list, ".menu-btn:not(:disabled)", "vertical");
 		wrap.append(hero, list);
 		root.replaceChildren(wrap);
+		attachMenuKeys(list);
 		const first = list.querySelector(".menu-btn:not(:disabled)");
 		if (first) first.focus();
 	}

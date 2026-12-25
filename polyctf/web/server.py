@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hmac
 import json
 import os
 import secrets
+import tempfile
 import threading
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,10 +27,10 @@ from polyctf.core.catalog import (
     RUNTIME_TAXONOMY,
 )
 from polyctf.core.engine import PolyCTFEngine
-from polyctf.core.importer import import_declarative_package
+from polyctf.core.importer import MAX_FILES, MAX_UNPACKED_BYTES, import_declarative_package
 from polyctf.core.tracks import read_track_intro
 from polyctf.core.images import load_image_catalog
-from polyctf.core.security import PolyCTFSecurityError, ensure_loopback_host, validate_port
+from polyctf.core.security import PolyCTFSecurityError, ensure_loopback_host, ensure_within, validate_port
 from polyctf.web.daemon import clear_web_state, write_web_state
 
 DEFAULT_WEB_PORT = 7331
@@ -74,6 +78,7 @@ STATIC_FILES = frozenset(
     }
 )
 MAX_BODY_BYTES = 65536
+MAX_UPLOAD_BODY_BYTES = 16 * 1024 * 1024
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
@@ -203,15 +208,102 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         if not getattr(self, "_head_only", False):
             self.wfile.write(data)
 
-    def _read_json_body(self) -> dict[str, Any]:
+    def _read_json_body(self, max_bytes: int = MAX_BODY_BYTES) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length") or "0")
-        if length < 0 or length > MAX_BODY_BYTES:
-            raise PolyCTFSecurityError("Request body exceeds 64 KiB limit")
+        if length < 0 or length > max_bytes:
+            limit_label = "64 KiB" if max_bytes == MAX_BODY_BYTES else f"{max_bytes // (1024 * 1024)} MiB"
+            raise PolyCTFSecurityError(f"Request body exceeds {limit_label} limit")
         raw = self.rfile.read(length) if length else b"{}"
         parsed = json.loads(raw.decode("utf-8"))
         if not isinstance(parsed, dict):
             raise ValueError("JSON body must be an object")
         return parsed
+
+    @staticmethod
+    def _format_doctor_report_txt(payload: dict[str, Any]) -> str:
+        doctor = payload.get("doctor", {}) or {}
+        smoke = payload.get("smoke")
+        lines = [
+            "PolyCTF — Relatório de Diagnóstico Local",
+            "========================================",
+            "",
+            "[Versão]",
+            f"  Versão: {payload.get('version', '')}",
+            "",
+            "[Data/Hora UTC]",
+            f"  Timestamp: {payload.get('timestamp', '')}",
+            "",
+            "[Host / SO / Arquitetura / Python]",
+            f"  SO do host: {doctor.get('host_os', doctor.get('os', 'desconhecido'))}",
+            f"  Plataforma: {doctor.get('platform', 'desconhecido')}",
+            f"  Arquitetura: {doctor.get('arch', doctor.get('machine', 'desconhecido'))}",
+            f"  Python: {doctor.get('python', 'desconhecido')}",
+            f"  Diretório de dados: {doctor.get('data_dir', '')}",
+            "",
+            "[Driver de VM / Aceleração / CPU]",
+            f"  Driver de VM: {doctor.get('vm_runtime', doctor.get('default_runtime', 'desconhecido'))}",
+            f"  QEMU: {doctor.get('qemu_binary', 'não encontrado')}",
+            f"  Aceleração: {doctor.get('accel', 'desconhecido')} ({doctor.get('accel_detail', '')})",
+            f"  CPU: {doctor.get('cpu_model', doctor.get('cpus', 'desconhecido'))}",
+            "",
+            "[UEFI / Seed ISO]",
+            f"  UEFI/OVMF: {doctor.get('uefi_firmware', doctor.get('uefi', 'não detectado'))}",
+            f"  Backend ISO: {doctor.get('iso_backend', doctor.get('iso_tool', 'não detectado'))}",
+            "",
+            "[Runtimes e Ferramentas Detectadas]",
+        ]
+        runtimes = doctor.get("container_runtimes", {})
+        if isinstance(runtimes, dict) and runtimes:
+            for name, available in sorted(runtimes.items()):
+                lines.append(f"  - {name}: {'disponível' if available else 'ausente'}")
+        else:
+            lines.append("  - nenhum runtime de contêiner detectado")
+        tools = doctor.get("tools", {})
+        if isinstance(tools, dict) and tools:
+            for name, val in sorted(tools.items()):
+                lines.append(f"  - {name}: {val}")
+        lines.extend(["", "[Notas]"])
+        notes = doctor.get("notes", [])
+        if isinstance(notes, list) and notes:
+            for note in notes:
+                lines.append(f"  - {note}")
+        else:
+            lines.append("  - sem notas adicionais")
+        if smoke is not None:
+            lines.extend(["", "[Autoteste / Checks]"])
+            if isinstance(smoke, dict):
+                lines.append(f"  OK geral: {smoke.get('ok', False)}")
+                checks = smoke.get("checks", [])
+                if isinstance(checks, list):
+                    for chk in checks:
+                        if isinstance(chk, dict):
+                            status = chk.get("status") or ("ok" if chk.get("ok") else "falha")
+                            label = chk.get("name") or chk.get("id") or "check"
+                            detail = chk.get("detail") or chk.get("message") or ""
+                            lines.append(f"  - [{status}] {label}: {detail}".rstrip(": "))
+                        else:
+                            lines.append(f"  - {chk}")
+            else:
+                lines.append(f"  {smoke}")
+        return "\n".join(lines) + "\n"
+
+    @staticmethod
+    def _decode_b64_payload(raw: Any, label: str) -> bytes:
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError(f"Missing base64 payload for {label}")
+        try:
+            return base64.b64decode(raw, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError(f"Invalid base64 payload for {label}") from exc
+
+    @staticmethod
+    def _validate_upload_basename(name: str) -> str:
+        clean = name.strip()
+        if not clean or "/" in clean or "\\" in clean or ".." in clean or "\x00" in clean:
+            raise PolyCTFSecurityError(f"Invalid upload filename: {name!r}")
+        if Path(clean).name != clean:
+            raise PolyCTFSecurityError(f"Invalid upload filename: {name!r}")
+        return clean
 
     def do_HEAD(self) -> None:
         """Serve HTTP HEAD responses with headers identical to GET and no body."""
@@ -267,6 +359,41 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/doctor":
                 self._send_json(HTTPStatus.OK, self.server.engine.run_doctor())
+                return
+            if path == "/api/doctor/export":
+                fmt = (query.get("format", ["txt"])[0] or "txt").strip().lower()
+                if fmt not in ("txt", "json"):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Unsupported format; use 'txt' or 'json'"})
+                    return
+                include_smoke = (query.get("include_smoke", ["0"])[0] or "0").strip().lower() in (
+                    "1",
+                    "true",
+                    "yes",
+                )
+                payload: dict[str, Any] = {
+                    "version": __version__,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "doctor": self.server.engine.run_doctor(),
+                }
+                if include_smoke:
+                    payload["smoke"] = self.server.engine.run_doctor_smoke()
+                if fmt == "json":
+                    body = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+                    ctype = "application/json; charset=utf-8"
+                    fname = "polyctf-diagnostico.json"
+                else:
+                    body = self._format_doctor_report_txt(payload).encode("utf-8")
+                    ctype = "text/plain; charset=utf-8"
+                    fname = "polyctf-diagnostico.txt"
+                self.send_response(int(HTTPStatus.OK))
+                self._send_security_headers()
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                if not getattr(self, "_head_only", False):
+                    self.wfile.write(body)
                 return
             if path == "/api/catalog":
                 self._send_json(HTTPStatus.OK, self.server.engine.get_catalog())
@@ -382,6 +509,54 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                     return
                 dest_dir = self.server.engine.user_tracks_dir
                 spec = import_declarative_package(src, dest_dir)
+                if hasattr(self.server.engine, "reload_tracks"):
+                    self.server.engine.reload_tracks()
+                self._send_json(HTTPStatus.OK, {"ok": True, "track": spec.to_dict()})
+                return
+            if path == "/api/packages/upload":
+                body = self._read_json_body(max_bytes=MAX_UPLOAD_BODY_BYTES)
+                dest_dir = self.server.engine.user_tracks_dir
+                if "files" in body:
+                    entries = body.get("files")
+                    if not isinstance(entries, list) or not entries:
+                        raise ValueError("Upload 'files' must be a non-empty list")
+                    if len(entries) > MAX_FILES:
+                        raise PolyCTFSecurityError(f"Upload exceeds {MAX_FILES} file limit")
+                    total_bytes = 0
+                    with tempfile.TemporaryDirectory(prefix="polyctf-upload-") as tmp:
+                        stage_dir = Path(tmp) / "pkg"
+                        stage_dir.mkdir(parents=True, exist_ok=True)
+                        for idx, entry in enumerate(entries):
+                            if not isinstance(entry, dict):
+                                raise ValueError(f"Invalid file entry at index {idx}")
+                            rel_raw = str(entry.get("path", ""))
+                            if not rel_raw or "\\" in rel_raw or "\x00" in rel_raw:
+                                raise PolyCTFSecurityError(f"Unsafe upload path: {rel_raw!r}")
+                            rel_path = Path(rel_raw)
+                            if rel_path.is_absolute() or not rel_path.parts:
+                                raise PolyCTFSecurityError(f"Absolute or empty upload path: {rel_raw!r}")
+                            for part in rel_path.parts:
+                                if part in ("", ".", ".."):
+                                    raise PolyCTFSecurityError(f"Unsafe upload path component: {part!r}")
+                            data = self._decode_b64_payload(entry.get("content_base64"), rel_raw)
+                            total_bytes += len(data)
+                            if total_bytes > MAX_UNPACKED_BYTES:
+                                raise PolyCTFSecurityError("Upload exceeds 32 MiB unpacked limit")
+                            target = ensure_within(stage_dir, rel_path)
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_bytes(data)
+                        spec = import_declarative_package(stage_dir, dest_dir)
+                elif "filename" in body and "content_base64" in body:
+                    clean_name = self._validate_upload_basename(str(body.get("filename", "")))
+                    data = self._decode_b64_payload(body.get("content_base64"), clean_name)
+                    if len(data) > MAX_UNPACKED_BYTES:
+                        raise PolyCTFSecurityError("Upload exceeds 32 MiB limit")
+                    with tempfile.TemporaryDirectory(prefix="polyctf-upload-") as tmp:
+                        tmp_file = ensure_within(Path(tmp), Path(clean_name))
+                        tmp_file.write_bytes(data)
+                        spec = import_declarative_package(tmp_file, dest_dir)
+                else:
+                    raise ValueError("Provide either 'filename' + 'content_base64' or 'files'")
                 if hasattr(self.server.engine, "reload_tracks"):
                     self.server.engine.reload_tracks()
                 self._send_json(HTTPStatus.OK, {"ok": True, "track": spec.to_dict()})

@@ -92,16 +92,20 @@
 		let variant = null;
 		if (Array.isArray(mod.variants)) {
 			const vid = opts && opts.variant;
-			variant = (vid && mod.variants.find((v) => v.id === vid)) || mod.variants[0] || null;
+			variant =
+				(vid && mod.variants.find((v) => v.id === vid)) || mod.variants[0] || null;
 		} else if (mod.variants) {
-			variant = mod.variants[(opts && opts.variant) || (mod.variantOrder && mod.variantOrder[0])] || null;
+			variant =
+				mod.variants[
+					(opts && opts.variant) || (mod.variantOrder && mod.variantOrder[0])
+				] || null;
 		}
 		const nodes = (mod.nodes || []).concat(mod.fixed || [], variant ? variant.nodes : []);
 		const edges = (mod.edges || []).concat(variant ? variant.edges : []);
 		const byId = new Map(nodes.map((n) => [n.id, n]));
 		const svg = s("svg", {
 			id: mod.svgId,
-			viewBox: mod.viewBox || "0 0 880 380",
+			viewBox: (variant && variant.viewBox) || mod.viewBox || "0 0 880 380",
 			class: "ac-svg",
 			role: "group",
 			"aria-label": `Diagrama: ${mod.title}`,
@@ -111,7 +115,7 @@
 			svg.appendChild(s("rect", { x, y, width: w, height: h, rx: 10, class: "ac-band" }));
 			svg.appendChild(s("text", { x: x + 12, y: y + 18, class: "ac-band-label" }, label));
 		});
-		(mod.rowLabels || []).forEach(([x, y, label]) => {
+		((variant && variant.rowLabels) || mod.rowLabels || []).forEach(([x, y, label]) => {
 			svg.appendChild(s("text", { x, y, class: "ac-row-label" }, label));
 		});
 		edges.forEach(([from, to, dashed]) => {
@@ -142,5 +146,9 @@
 		return svg;
 	}
 
-	window.PolyAcademySvg = { build, renderDiagram: (spec, onSelect) => build(spec.id || spec.svgId, onSelect, { variant: spec.variant }) };
+	window.PolyAcademySvg = {
+		build,
+		renderDiagram: (spec, onSelect) =>
+			build(spec.id || spec.svgId, onSelect, { variant: spec.variant }),
+	};
 })();

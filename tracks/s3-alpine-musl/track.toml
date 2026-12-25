@@ -11,9 +11,15 @@ supported_oses = ["alpine"]
 
 mode = "track"
 difficulty = "medium"
+content_class = "evergreen"
 focus = ["os", "binary"]
 host_os = "any"
 unlock_writeup_on_solve = true
+
+[infra]
+hosting = "cloud"
+craft = "artisan-sec"
+lifecycle = "cattle"
 
 [flags]
 dynamic_dir = "/var/lib/polyctf"

@@ -51,8 +51,12 @@
 			const node = VFS().NODES[target];
 			if (!node) out.push(`cat: ${arg}: Arquivo não encontrado`);
 			else if (node.type === "dir") out.push(`cat: ${arg}: É um diretório`);
-			else if (node.denied) out.push(`cat: ${arg}: Permissão negada (mode ${node.mode}, grupo ${node.gid})`);
-			else if (node.type === "bin") out.push(`cat: ${arg}: Arquivo binário ELF (use file, ldd ou strings)`);
+			else if (node.denied)
+				out.push(
+					`cat: ${arg}: Permissão negada (mode ${node.mode}, grupo ${node.gid})`,
+				);
+			else if (node.type === "bin")
+				out.push(`cat: ${arg}: Arquivo binário ELF (use file, ldd ou strings)`);
 			else {
 				ctx.readFiles.add(target);
 				out.push(node.content || "");
@@ -79,7 +83,9 @@
 			text
 				.split("\n")
 				.map((ln, idx) => ({ ln, idx: idx + 1 }))
-				.filter(({ ln }) => (flags.has("i") ? ln.toLowerCase().includes(pat) : ln.includes(pat)))
+				.filter(({ ln }) =>
+					flags.has("i") ? ln.toLowerCase().includes(pat) : ln.includes(pat),
+				)
 				.map(({ ln, idx }) => `${prefix}${flags.has("n") ? `${idx}:` : ""}${ln}`);
 		if (!files.length) return { out: matchLines(stdin || "", "").join("\n") };
 		const acc = [];
@@ -94,7 +100,9 @@
 		const { kv, pos } = SH().parseArgs(argv);
 		const root = VFS().normalize(ctx.cwd, pos[0] || ".");
 		if (!VFS().NODES[root]) return { out: `find: '${pos[0]}': Caminho não encontrado` };
-		const pat = kv.name ? new RegExp(`^${kv.name.replace(/\./g, "\\.").replace(/\*/g, ".*")}$`) : null;
+		const pat = kv.name
+			? new RegExp(`^${kv.name.replace(/\./g, "\\.").replace(/\*/g, ".*")}$`)
+			: null;
 		const wantedType = kv.type || "";
 		const hits = VFS()
 			.walk(root)
@@ -115,7 +123,10 @@
 		const node = VFS().NODES[target];
 		if (!node) return { out: `${argv[0]}: não encontrado` };
 		if (node.type === "dir") return { out: `${target}: directory` };
-		if (node.type === "bin") return { out: `${target}: ELF 64-bit LSB pie executable, x86-64, dynamically linked` };
+		if (node.type === "bin")
+			return {
+				out: `${target}: ELF 64-bit LSB pie executable, x86-64, dynamically linked`,
+			};
 		return { out: `${target}: ASCII text (${node.mode})` };
 	}
 

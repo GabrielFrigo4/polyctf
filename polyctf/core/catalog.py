@@ -327,22 +327,22 @@ RUNTIME_TAXONOMY: tuple[str, ...] = (
 INFRA_TAXONOMY: dict[str, dict[str, str]] = {
     "hosting": {
         "vps": "VPS",
-        "cloud": "Cloud",
+        "cloud": "Nuvem",
         "paas": "PaaS",
-        "shared": "Compartilhada",
-        "homelab": "Homelab",
+        "shared": "Hospedagem Compartilhada",
+        "homelab": "Laboratório Local",
     },
     "craft": {
-        "ai-vibe": "Vibe-coded",
-        "ai-assisted": "IA assistida",
-        "handcrafted-dev": "Feito à mão",
-        "artisan-sec": "Artesanal",
-        "enterprise-sec": "Corporativo",
+        "ai-vibe": "Prototipado por IA",
+        "ai-assisted": "Assistido por IA",
+        "handcrafted-dev": "Código Manual",
+        "artisan-sec": "Endurecido Manualmente",
+        "enterprise-sec": "Padrão Corporativo",
     },
     "lifecycle": {
-        "pet": "Pet",
-        "cattle": "Efêmero",
-        "drifted": "Drift",
+        "pet": "Servidor Persistente",
+        "cattle": "Instância Efêmera",
+        "drifted": "Configuração com Drift",
     },
 }
 

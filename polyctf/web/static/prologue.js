@@ -138,9 +138,19 @@
 			el("h1", null, "Jornada 0: Terminal Sun Tzu"),
 		);
 
-		const aside = box("aside", { class: "card pr-aside" }, el("h2", null, "Objetivos"), checklist);
+		const aside = box(
+			"aside",
+			{ class: "card pr-aside" },
+			el("h2", null, "Objetivos"),
+			checklist,
+		);
 		container.replaceChildren(
-			box("section", { class: "screen" }, head, box("div", { class: "pr-layout" }, terminal, aside)),
+			box(
+				"section",
+				{ class: "screen" },
+				head,
+				box("div", { class: "pr-layout" }, terminal, aside),
+			),
 		);
 		appendOut(data.BANNER, "term-banner");
 		syncUI();

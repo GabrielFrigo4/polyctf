@@ -122,6 +122,34 @@
 			desc: "Acontece quando a API verifica que você está logado, mas esquece de confirmar se o recurso pedido pertence realmente à sua conta ou organização.",
 		},
 		{
+			key: "SSRF",
+			label: "SSRF (Server-Side Request Forgery)",
+			cat: "Aplicação",
+			short: "Induzir o servidor a fazer requisições HTTP ou TCP para destinos internos.",
+			desc: "Ocorre quando a aplicação busca uma URL controlada pelo usuário sem validar esquema, destino e resolução de IP, permitindo alcançar serviços em loopback ou metadados internos.",
+		},
+		{
+			key: "XSS",
+			label: "XSS (Cross-Site Scripting)",
+			cat: "Aplicação",
+			short: "Execução indevida de script no navegador por falta de escape ou sanitização.",
+			desc: "Acontece quando dados não confiáveis são inseridos diretamente no HTML ou DOM sem codificação contextual, permitindo leitura de estado da página ou ações em nome da vítima.",
+		},
+		{
+			key: "CSP",
+			label: "CSP (Content Security Policy)",
+			cat: "Aplicação",
+			short: "Cabeçalho HTTP que restringe origens de scripts, estilos e conexões no navegador.",
+			desc: "Política declarativa de defesa em profundidade enviada pelo servidor para bloquear scripts inline, recursos externos não autorizados e reduzir o impacto prático de falhas de XSS.",
+		},
+		{
+			key: "CSRF",
+			label: "CSRF (Cross-Site Request Forgery)",
+			cat: "Aplicação",
+			short: "Forjar requisições autenticadas aproveitando cookies enviados automaticamente.",
+			desc: "Explora o envio automático de credenciais de sessão pelo navegador em requisições entre sites. Mitigado com tokens anti-CSRF, cookies SameSite e validação de Origin.",
+		},
+		{
 			key: "ASLR",
 			label: "ASLR (Randomização de Endereços)",
 			cat: "Binário",
@@ -130,15 +158,34 @@
 		},
 	];
 
+	const ALIASES = {
+		jail: "Jails",
+		jails: "Jails",
+		vm: "Maquina Virtual",
+		"máquina virtual": "Maquina Virtual",
+		"maquina virtual": "Maquina Virtual",
+		contêiner: "Container",
+		conteiner: "Container",
+		containers: "Container",
+		contêineres: "Container",
+		zone: "Zones",
+		zones: "Zones",
+	};
+
 	function findTerm(query) {
 		const q = String(query || "")
 			.trim()
 			.toLowerCase();
-		return TERMS.find(
-			(t) =>
-				t.key.toLowerCase() === q ||
-				t.label.toLowerCase() === q ||
-				t.label.toLowerCase().includes(q),
+		if (!q) return undefined;
+		const aliasKey = ALIASES[q];
+		if (aliasKey) {
+			const hit = TERMS.find((t) => t.key === aliasKey);
+			if (hit) return hit;
+		}
+		return (
+			TERMS.find((t) => t.key.toLowerCase() === q) ||
+			TERMS.find((t) => t.label.toLowerCase() === q) ||
+			TERMS.find((t) => t.label.toLowerCase().includes(q))
 		);
 	}
 
@@ -155,6 +202,8 @@
 			}
 			const raw = match[1];
 			const [key, label] = raw.includes("|") ? raw.split("|", 2) : [raw, raw];
+			const resolved = findTerm(key);
+			const resolvedKey = (resolved && resolved.key) || key;
 			const btn = window.PolyAPI.el(
 				"button",
 				{
@@ -165,8 +214,8 @@
 				label,
 			);
 			btn.addEventListener("click", () => {
-				if (onTermClick) onTermClick(key);
-				else window.PolyRouter.navigate(`#almanac/${encodeURIComponent(key)}`);
+				if (onTermClick) onTermClick(resolvedKey);
+				else window.PolyRouter.navigate(`#almanac/${encodeURIComponent(resolvedKey)}`);
 			});
 			container.append(btn);
 			last = re.lastIndex;
@@ -176,5 +225,10 @@
 		}
 	}
 
-	window.PolyGlossary = { TERMS, findTerm, renderRichText };
+	window.PolyGlossary = {
+		TERMS,
+		findTerm,
+		renderRichText,
+		renderWithGlossary: renderRichText,
+	};
 })();
