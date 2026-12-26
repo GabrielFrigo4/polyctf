@@ -1,0 +1,4 @@
+Notas de auditoria - Glass Console
+- Validacao de papel nunca deve confiar apenas em cabecalhos enviados pelo cliente.
+- Consultas SQL devem usar parametros vinculados (?) em vez de interpolacao de string.
+- Endpoints de auditoria exigem escopo assinado com HMAC-SHA256.

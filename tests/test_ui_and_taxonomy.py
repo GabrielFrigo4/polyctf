@@ -34,7 +34,7 @@ class TestTaxonomyAndTracks(unittest.TestCase):
 
     def test_all_25_tracks_have_complete_taxonomy_and_summary(self) -> None:
         tracks = discover_tracks()
-        self.assertEqual(len(tracks), 25)
+        self.assertEqual(len(tracks), 31)
         for tid, spec in tracks.items():
             self.assertTrue(spec.summary.strip(), f"{tid}: missing summary")
             self.assertIn(spec.difficulty, VALID_DIFFICULTIES, f"{tid}: invalid difficulty")
@@ -127,15 +127,15 @@ class TestWebUIEndpointsAndIntegrity(unittest.TestCase):
         st, _, raw = self._req("GET", "/api/tracks")
         self.assertEqual(st, 200)
         tracks = json.loads(raw.decode("utf-8"))["tracks"]
-        self.assertEqual(len(tracks), 25)
+        self.assertEqual(len(tracks), 31)
         self.assertEqual(tracks[0]["difficulty"], "sandbox")
 
     def test_packages_upload_zip_and_folder_and_security(self) -> None:
-        src_folder = discover_tracks()["oneshot-sandbox"].root_dir
+        src_folder = discover_tracks()["sandbox-express"].root_dir
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as zf:
             for name in ("track.toml", "intro.md", "dossier.md", "almanac.md", "writeup.md"):
-                zf.write(src_folder / name, f"oneshot-sandbox/{name}")
+                zf.write(src_folder / name, f"sandbox-express/{name}")
         b64_zip = base64.b64encode(buf.getvalue()).decode("ascii")
 
         st_no_csrf, _, _ = self._req(
@@ -152,12 +152,12 @@ class TestWebUIEndpointsAndIntegrity(unittest.TestCase):
             headers={"X-PolyCTF-Request": "1"},
         )
         self.assertEqual(st_ok, 200)
-        self.assertEqual(json.loads(raw_ok.decode("utf-8"))["track"]["id"], "oneshot-sandbox")
+        self.assertEqual(json.loads(raw_ok.decode("utf-8"))["track"]["id"], "sandbox-express")
 
         files = []
         for name in ("track.toml", "intro.md"):
             content = (src_folder / name).read_bytes()
-            files.append({"path": f"oneshot-sandbox/{name}", "content_base64": base64.b64encode(content).decode("ascii")})
+            files.append({"path": f"sandbox-express/{name}", "content_base64": base64.b64encode(content).decode("ascii")})
         st_dir, _, raw_dir = self._req(
             "POST",
             "/api/packages/upload",
@@ -165,7 +165,7 @@ class TestWebUIEndpointsAndIntegrity(unittest.TestCase):
             headers={"X-PolyCTF-Request": "1"},
         )
         self.assertEqual(st_dir, 200)
-        self.assertEqual(json.loads(raw_dir.decode("utf-8"))["track"]["id"], "oneshot-sandbox")
+        self.assertEqual(json.loads(raw_dir.decode("utf-8"))["track"]["id"], "sandbox-express")
 
         st_bad, _, _ = self._req(
             "POST",

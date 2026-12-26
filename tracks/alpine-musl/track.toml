@@ -1,0 +1,73 @@
+[track]
+id = "alpine-musl"
+codename = "Minimalist Edge"
+version = "2.1"
+section = "specialized"
+runtime = "qemu"
+primary_os = "alpine"
+style = "specialized"
+summary = "Trilha assinatura do Alpine Linux cobrindo musl libc, OpenRC, ash/BusyBox e su-exec."
+supported_oses = ["alpine"]
+
+mode = "track"
+difficulty = "medium"
+content_class = "evergreen"
+focus = ["os", "binary"]
+host_os = "any"
+unlock_writeup_on_solve = true
+
+[infra]
+hosting = "cloud"
+craft = "artesanal"
+lifecycle = "efemero"
+stack_family = "sistema"
+
+[service]
+stack = "python-http-stdlib"
+runtime = "native"
+command = "python3 app.py"
+port = 8307
+stack_family = "sistema"
+
+[target.constraints]
+init = "non-systemd"
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "OpenRC & Runlevels Minimos"
+category = "host"
+port = 8307
+points = 150
+flag_file = "flag1.txt"
+briefing = "Audite o leitor de configuracoes /etc/conf.d/ no endpoint /api/openrc/conf e identifique a sanitizacao insuficiente de caminho."
+hints = ["Filtros de passo unico (replace('../', '')) falham diante de sequencias aninhadas."]
+[levels.os_notes]
+alpine = "OpenRC gerenciando daemons leves sem systemd."
+
+[[levels]]
+number = 2
+title = "Particularidades de ash/BusyBox & su-exec"
+category = "host"
+port = 8307
+points = 200
+flag_file = "flag2.txt"
+briefing = "Valide o drop de privilegios em /api/ash/exec exigindo su-exec para usuario nao-root sem flags GNU."
+hints = ["Evite sudo/su e flags como --preserve-environment em scripts POSIX sob ash."]
+[levels.os_notes]
+alpine = "Userland enxuta baseada em BusyBox e su-exec."
+
+[[levels]]
+number = 3
+title = "Runtime musl libc & mallocng"
+category = "binary"
+port = 8307
+points = 250
+flag_file = "flag3.txt"
+briefing = "Avalie o calculo de alocacao 32-bit em /api/musl/check e reproduza o wrap de multiplicacao."
+hints = ["Escolha count e size cujo produto exceda 2^32 mantendo o resultado truncado abaixo de 4096."]
+[levels.os_notes]
+alpine = "musl libc com mallocng e PIE padrao."

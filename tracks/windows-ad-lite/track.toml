@@ -1,0 +1,68 @@
+[track]
+id = "windows-ad-lite"
+codename = "Windows AD Lite"
+version = "1.0"
+mode = "track"
+section = "vms"
+runtime = "vm"
+host_os = "any"
+primary_os = "windows"
+supported_oses = ["windows"]
+style = "classic"
+difficulty = "easy"
+content_class = "evergreen"
+focus = ["os", "backend"]
+summary = "Auditoria defensiva de ambiente Windows com PowerShell cobrindo compartilhamentos SMB, SPNs e permissoes ACL de tarefas agendadas."
+unlock_writeup_on_solve = true
+
+[service]
+stack = "powershell"
+runtime = "vm"
+command = "python3 app.py"
+port = 8560
+stack_family = "sistema"
+
+[infra]
+hosting = "homelab"
+craft = "corporativo"
+lifecycle = "persistente"
+stack_family = "sistema"
+
+[target.constraints]
+families = ["windows"]
+init = "any"
+
+[flags]
+prefix = "WINAD"
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Revisao de Compartilhamento SMB"
+category = "smb-audit"
+port = 8561
+points = 100
+flag_file = "win_ad_l1.flag"
+briefing = "Revise leaks/smb_shares.ps1 e consulte /api/smb/share com o compartilhamento de auditoria."
+hints = ["Consulte share_name em leaks/smb_shares.ps1."]
+
+[[levels]]
+number = 2
+title = "Inventario de SPN de Servico"
+category = "identity-audit"
+port = 8562
+points = 150
+flag_file = "win_ad_l2.flag"
+briefing = "Inspecione leaks/ad_audit.ps1 e valide o SPN esperado em /api/ad/spn."
+hints = ["Envie o parametro spn encontrado em leaks/ad_audit.ps1."]
+
+[[levels]]
+number = 3
+title = "ACL de Tarefa Agendada"
+category = "acl-audit"
+port = 8563
+points = 150
+flag_file = "win_ad_l3.flag"
+briefing = "Verifique o nome da tarefa em leaks/Get-ScheduledTask.ps1 e valide sua politica em /api/tasks/acl."
+hints = ["Envie o cabecalho X-Task-Name com o nome da tarefa de leaks/Get-ScheduledTask.ps1."]

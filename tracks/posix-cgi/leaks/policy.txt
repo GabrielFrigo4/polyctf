@@ -1,0 +1,3 @@
+policy_id=openbsd-cgi-strict-01
+pledge=stdio rpath
+unveil=/var/www/cgi-bin rx

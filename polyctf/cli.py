@@ -125,6 +125,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 print(f"PolyCTF Doctor (Python {info['python']} on {info['platform']}/{info['arch']})")
                 print(f"  Host OS     : {info.get('host_os', 'unknown')}")
+                cpu_isa = info.get("cpu_isa") or {}
+                if cpu_isa:
+                    print(f"  CPU ISA     : {cpu_isa.get('isa_level', 'unknown')} ({cpu_isa.get('arch', 'unknown')})")
                 print(f"  VM driver   : {info.get('vm_driver', 'unknown')} ({'READY' if info.get('ready') else 'MISSING'})")
                 if info.get("vm_runtime") == "qemu":
                     print(f"  QEMU x86_64 : {'OK' if info['qemu_system_x86_64'] else 'MISSING'}")

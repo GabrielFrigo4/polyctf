@@ -1,0 +1,2 @@
+2026-12-25T10:16:09Z host01 pflog: PASS out on vtnet0 proto tcp src=192.0.2.44 dpt=443
+2026-12-25T10:16:41Z host01 pflog: BLOCK out on vtnet0 proto tcp src=192.0.2.44 dpt=8444

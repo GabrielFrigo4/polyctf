@@ -37,28 +37,28 @@ class TestPolyCTFV2(unittest.TestCase):
 
     def test_diegetic_flag_prefix(self) -> None:
         secret = b"0123456789abcdef0123456789abcdef"
-        flag = derive_flag("oneshot-ledgermind", "debian", 1, secret, prefix="LEDGER")
+        flag = derive_flag("ledgermind", "debian", 1, secret, prefix="LEDGER")
         self.assertTrue(flag.startswith("LEDGER{") and flag.endswith("}"))
-        self.assertTrue(verify_flag(flag, "oneshot-ledgermind", "debian", 1, secret, prefix="LEDGER"))
-        self.assertFalse(verify_flag(flag, "oneshot-ledgermind", "debian", 1, secret, prefix="POLYCTF"))
+        self.assertTrue(verify_flag(flag, "ledgermind", "debian", 1, secret, prefix="LEDGER"))
+        self.assertFalse(verify_flag(flag, "ledgermind", "debian", 1, secret, prefix="POLYCTF"))
 
     def test_modes_dossier_almanac_and_verifiers(self) -> None:
         oneshots = [t.track_id for t in self.engine.list_tracks(mode="oneshot")]
-        self.assertIn("oneshot-ledgermind", oneshots)
+        self.assertIn("ledgermind", oneshots)
         tracks = [t.track_id for t in self.engine.list_tracks(mode="track")]
         self.assertIn("pilot-01", tracks)
 
-        dossier = self.engine.get_dossier("oneshot-ledgermind")
+        dossier = self.engine.get_dossier("ledgermind")
         self.assertTrue(dossier["has_dossier"])
         self.assertIn("app_excerpt.py", dossier["leak_files"])
 
-        almanac = self.engine.get_almanac("oneshot-ledgermind")
+        almanac = self.engine.get_almanac("ledgermind")
         self.assertTrue(almanac["has_almanac"])
         self.assertEqual(len(almanac["volumes"]), 2)
 
         res_p01 = self.engine.verify_track("pilot-01")
         self.assertTrue(res_p01["passed"], res_p01)
-        res_lm = self.engine.verify_track("oneshot-ledgermind")
+        res_lm = self.engine.verify_track("ledgermind")
         self.assertTrue(res_lm["passed"], res_lm)
 
     def test_regression_attackbox_and_container_keys(self) -> None:
@@ -68,10 +68,10 @@ class TestPolyCTFV2(unittest.TestCase):
         self.engine.attackbox_down()
 
         with patch("polyctf.core.engine.detect_container_host", return_value="linux"):
-            ct = self.engine.up_vm("oneshot-ledgermind", "debian", runtime="incus", dry_run=True)
+            ct = self.engine.up_vm("ledgermind", "debian", runtime="incus", dry_run=True)
             self.assertEqual(ct["status"], "dry-run")
-            down = self.engine.down_vm("oneshot-ledgermind", "debian", runtime="incus")
-            self.assertEqual(down["track_id"], "oneshot-ledgermind")
+            down = self.engine.down_vm("ledgermind", "debian", runtime="incus")
+            self.assertEqual(down["track_id"], "ledgermind")
 
     def test_web_api_dossier_almanac_leaks_and_mode_filter(self) -> None:
         srv = create_web_server(engine=self.engine, port=0)
@@ -81,13 +81,13 @@ class TestPolyCTFV2(unittest.TestCase):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/tracks?mode=oneshot", timeout=5) as r:
                 data = json.loads(r.read().decode("utf-8"))
-            self.assertIn("oneshot-ledgermind", [x["id"] for x in data["tracks"]])
+            self.assertIn("ledgermind", [x["id"] for x in data["tracks"]])
 
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/dossier/oneshot-ledgermind", timeout=5) as r:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/dossier/ledgermind", timeout=5) as r:
                 d = json.loads(r.read().decode("utf-8"))
             self.assertTrue(d["has_dossier"])
 
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/almanac/oneshot-ledgermind?volume=vol-2-http.md", timeout=5) as r:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/almanac/ledgermind?volume=vol-2-http.md", timeout=5) as r:
                 a = json.loads(r.read().decode("utf-8"))
             self.assertEqual(a["volume"], "vol-2-http.md")
         finally:

@@ -115,14 +115,20 @@
 				level: level.number,
 				flag: input.value,
 			});
-			if (!res.ok) fb.textContent = `Erro: ${res.data.error || "requisição inválida"}`;
-			else if (res.data.valid) {
+			if (!res.ok) {
+				window.PolyStore.playSfx("error");
+				fb.textContent = `Erro: ${res.data.error || "requisição inválida"}`;
+			} else if (res.data.valid) {
+				window.PolyStore.playSfx("flagCapture");
 				fb.textContent = res.data.already_solved
 					? "Flag válida (nível já resolvido)."
 					: `Flag aceita! +${res.data.points} pts · Total: ${res.data.total_score} pts`;
 				input.value = "";
 				onSolved();
-			} else fb.textContent = "Flag incorreta para esta trilha, SO e nível.";
+			} else {
+				window.PolyStore.playSfx("error");
+				fb.textContent = "Flag incorreta para esta trilha, SO e nível.";
+			}
 		});
 		const card = box(
 			"section",

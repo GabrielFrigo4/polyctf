@@ -161,27 +161,44 @@ class TestWebAPI(unittest.TestCase):
                 self.assertNotIn(b"onclick=", body, name)
                 self.assertNotIn(b'style="', body, name)
             if name.endswith(".js"):
-                self.assertLessEqual(body.count(b"\n"), 520, f"{name} too large")
+                self.assertLessEqual(body.count(b"\n"), 240, f"{name} exceeds 240 lines")
         _, _, index = self._request("GET", "/")
         self.assertNotIn(b"hints-box", index)
         self.assertNotIn(b"<script>", index)
 
     def test_oneshot_dossier_almanac_and_leaks_endpoints(self) -> None:
-        """Oneshot filter, dossier, almanac volume, and leak download endpoints respond."""
+        """Oneshot filter, dossier, almanac volume, leak JSON/SHA-256, icons, and cover respond."""
         status, _, raw = self._request("GET", "/api/tracks?mode=oneshot")
         self.assertEqual(status, 200)
         ids = [t["id"] for t in json.loads(raw)["tracks"]]
-        self.assertIn("oneshot-ledgermind", ids)
+        self.assertIn("ledgermind", ids)
         self.assertNotIn("pilot-01", ids)
-        self.assertEqual(self._request("GET", "/api/dossier/oneshot-ledgermind")[0], 200)
+        self.assertEqual(self._request("GET", "/api/dossier/ledgermind")[0], 200)
         self.assertEqual(self._request("GET", "/api/almanac/pilot-01")[0], 200)
-        self.assertEqual(self._request("GET", "/api/almanac/oneshot-ledgermind?volume=none-x")[0] in (200, 400, 404), True)
-        track = self.engine.get_track("oneshot-ledgermind")
+        self.assertEqual(self._request("GET", "/api/almanac/ledgermind?volume=none-x")[0] in (200, 400, 404), True)
+        track = self.engine.get_track("ledgermind")
         leaks = sorted(p.name for p in (track.root_dir / "leaks").iterdir() if p.is_file())
         self.assertTrue(leaks)
-        status, hdrs, _ = self._request("GET", f"/api/leaks/oneshot-ledgermind/{leaks[0]}")
+        status, hdrs, raw_blob = self._request("GET", f"/api/leaks/ledgermind/{leaks[0]}")
         self.assertEqual(status, 200)
         self.assertIn("attachment", hdrs.get("content-disposition", ""))
+        raw_sha = hdrs.get("x-polyctf-sha256", "")
+        self.assertEqual(len(raw_sha), 64)
+        jstatus, _, jraw = self._request("GET", f"/api/leaks/ledgermind/{leaks[0]}?format=json")
+        self.assertEqual(jstatus, 200)
+        jdata = json.loads(jraw)
+        self.assertEqual(jdata["sha256"], raw_sha)
+        self.assertEqual(jdata["size"], len(raw_blob))
+        self.assertIn("content", jdata)
+        self.assertEqual(jdata["download_url"], f"/api/leaks/ledgermind/{leaks[0]}")
+        icon_st, icon_hdrs, icon_body = self._request("GET", "/os_icons/freebsd.svg")
+        self.assertEqual(icon_st, 200)
+        self.assertIn("image/svg+xml", icon_hdrs.get("content-type", ""))
+        self.assertIn(b"<svg", icon_body)
+        cov_st, cov_hdrs, cov_body = self._request("GET", "/api/tracks/pilot-01/cover.svg")
+        self.assertEqual(cov_st, 200)
+        self.assertIn("image/svg+xml", cov_hdrs.get("content-type", ""))
+        self.assertIn(b"<svg", cov_body)
 
     def test_verify_allowlist_forbids_imported_tracks(self) -> None:
         """Verify returns 200 for built-in tracks and 403 for tracks outside the built-in tree."""

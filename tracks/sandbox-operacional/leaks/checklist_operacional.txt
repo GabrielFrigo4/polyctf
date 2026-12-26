@@ -1,0 +1,7 @@
+# Checklist Operacional — Sandbox
+
+1. Ler o briefing do nível e o `dossier.md`.
+2. Inspecionar os arquivos em `leaks/` no Fichário.
+3. Consultar `curl -i http://127.0.0.1:8091/` para o Nível 1.
+4. Consultar `curl -s http://127.0.0.1:8091/status.txt` para o Nível 2.
+5. Submeter as flags capturadas no painel e conferir o `writeup.md`.

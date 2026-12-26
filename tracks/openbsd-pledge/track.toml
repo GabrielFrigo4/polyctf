@@ -1,0 +1,85 @@
+[track]
+id = "openbsd-pledge"
+codename = "Pledge & Iron"
+version = "2.1"
+section = "specialized"
+runtime = "qemu"
+primary_os = "openbsd"
+style = "specialized"
+summary = "Trilha assinatura do OpenBSD cobrindo httpd em chroot, relayd, pledge(2), unveil(2), doas e pf."
+supported_oses = ["openbsd"]
+
+mode = "track"
+difficulty = "hard"
+content_class = "evergreen"
+focus = ["os", "backend"]
+host_os = "any"
+unlock_writeup_on_solve = true
+
+[infra]
+hosting = "vps"
+craft = "artesanal"
+lifecycle = "persistente"
+stack_family = "sistema"
+
+[service]
+stack = "python-http-stdlib"
+runtime = "native"
+command = "python3 app.py"
+port = 8302
+stack_family = "sistema"
+
+[target.constraints]
+init = "non-systemd"
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "httpd em chroot & relayd"
+category = "web"
+port = 8302
+points = 150
+flag_file = "flag1.txt"
+briefing = "Audite o encaminhamento de cabecalhos entre relayd e httpd em /api/httpd/fetch dentro do chroot /var/www."
+hints = ["Verifique o cabecalho X-Relay-Profile ao consultar /internal/relay-status."]
+[levels.os_notes]
+openbsd = "Stack HTTP nativa em chroot com separacao de privilegios."
+
+[[levels]]
+number = 2
+title = "Superficie pledge(2) & unveil(2)"
+category = "sandbox"
+port = 8302
+points = 200
+flag_file = "flag2.txt"
+briefing = "Avalie promessas pledge(2) e escopo unveil(2) em /api/pledge/eval garantindo leitura minima sem exec ou escrita."
+hints = ["Use promises=stdio,rpath e unveil=/var/lib/polyctf:r."]
+[levels.os_notes]
+openbsd = "Mitigacoes nativas de syscall e namespace de arquivos."
+
+[[levels]]
+number = 3
+title = "Politica doas & Ancoras pf"
+category = "host"
+port = 8302
+points = 250
+flag_file = "flag3.txt"
+briefing = "Audite /etc/doas.conf em /api/doas/check identificando a regra permit sem restricao de args com modo 0600."
+hints = ["Compare ops e auditor mantendo mode=0600."]
+[levels.os_notes]
+openbsd = "Delegacao minimalista e filtragem pf com keep state."
+
+[[levels]]
+number = 4
+title = "Postura Hardcore Consolidada"
+category = "hardening"
+port = 8302
+points = 250
+flag_file = "flag4.txt"
+briefing = "Valide simultaneamente chroot, pledge, permissao de doas.conf e politica padrao pf em /api/hardcore/verify."
+hints = ["Use chroot=/var/www, pledge=stdio,rpath, doas_mode=0600 e pf_default=block."]
+[levels.os_notes]
+openbsd = "Integracao de W^X, KARL, RETGUARD, mimmutable(2), pinsyscalls(2), pledge(2) e unveil(2)."

@@ -1,0 +1,7 @@
+{
+	"nodes": [
+		{ "id": "attackbox", "zone": "external" },
+		{ "id": "pivot-01", "zone": "dmz", "internal_segment": "10.10.20.0/24" },
+		{ "id": "internal-target", "zone": "restricted", "port": 8443 }
+	]
+}

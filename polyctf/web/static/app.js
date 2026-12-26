@@ -58,7 +58,48 @@
 		return info;
 	}
 
+	function wireAudioToggles() {
+		const sfxBtn = document.getElementById("sfx-toggle");
+		const ambBtn = document.getElementById("ambient-toggle");
+		if (sfxBtn) {
+			const sync = () => {
+				const muted = window.PolySFX && window.PolySFX.isMuted ? window.PolySFX.isMuted() : false;
+				sfxBtn.textContent = muted ? "SFX: Mudo" : "SFX: On";
+				sfxBtn.setAttribute("aria-pressed", muted ? "false" : "true");
+			};
+			sync();
+			sfxBtn.addEventListener("click", () => {
+				const sfx = window.PolySFX;
+				if (!sfx) return;
+				const next = !(sfx.isMuted ? sfx.isMuted() : false);
+				if (sfx.setMuted) sfx.setMuted(next);
+				sync();
+				if (!next) window.PolyStore.playSfx("click");
+			});
+		}
+		if (ambBtn) {
+			const sync = () => {
+				const on =
+					window.PolyAmbient && window.PolyAmbient.isPlaying
+						? window.PolyAmbient.isPlaying()
+						: false;
+				ambBtn.textContent = on ? "Amb: On" : "Amb: Off";
+				ambBtn.setAttribute("aria-pressed", on ? "true" : "false");
+			};
+			sync();
+			ambBtn.addEventListener("click", () => {
+				const amb = window.PolyAmbient;
+				if (!amb) return;
+				const on = amb.isPlaying ? amb.isPlaying() : false;
+				if (on && amb.stop) amb.stop();
+				else if (!on && amb.start) amb.start();
+				sync();
+			});
+		}
+	}
+
 	function wireTopbar() {
+		wireAudioToggles();
 		const port = getMeta("polyctf-port");
 		const addr = document.getElementById("topbar-addr");
 		if (addr && port) addr.textContent = `127.0.0.1:${port}`;

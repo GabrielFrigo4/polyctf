@@ -1,0 +1,6 @@
+{
+	"san": "internal.trust.local",
+	"issuer": "ca-internal",
+	"active_serial": "D4E5F6",
+	"key_mode_required": "0600"
+}

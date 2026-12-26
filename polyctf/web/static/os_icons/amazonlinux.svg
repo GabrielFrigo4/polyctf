@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Amazon Linux">
+  <rect width="32" height="32" rx="6" fill="#1b1408"/>
+  <path fill="#e6edf7" d="M16 6l8 4.5v9L16 24l-8-4.5v-9z" opacity="0.16"/>
+  <path fill="none" stroke="#ff9900" stroke-width="2.6" stroke-linecap="round" d="M8.5 19.5c4.5 3.6 10.5 3.6 15 0"/>
+  <path fill="none" stroke="#ff9900" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M21.2 18.2l3.2 1-1.2 3.1"/>
+  <circle cx="16" cy="12" r="3.2" fill="#38bdf8"/>
+</svg>

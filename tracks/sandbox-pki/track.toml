@@ -1,0 +1,127 @@
+[track]
+id = "sandbox-pki"
+codename = "Trust Vault"
+version = "2.0"
+section = "vms"
+runtime = "qemu"
+style = "sandbox-pki"
+ephemeral_containers = true
+summary = "Containers efemeros dentro das VMs (quando aplicavel) e auditoria de Crypto/PKI, mTLS e trust stores nos 7 SOs."
+supported_oses = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]
+
+mode = "track"
+difficulty = "medium"
+content_class = "evergreen"
+focus = ["os", "backend"]
+host_os = "any"
+unlock_writeup_on_solve = true
+
+[service]
+stack = "perl-pki"
+runtime = "perl"
+command = "python3 app.py"
+port = 8401
+stack_family = "legada"
+
+[target.constraints]
+families = ["linux", "freebsd", "openbsd", "netbsd", "illumos"]
+init = "any"
+min_isa = "x86-64"
+
+[infra]
+hosting = "cloud"
+craft = "corporativo"
+lifecycle = "persistente"
+stack_family = "legada"
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Trust Stores & Certificados Locais"
+category = "pki"
+port = 8401
+points = 100
+flag_file = "flag1.txt"
+briefing = "Localize o trust store do SO, valide a cadeia de certificados do servico interno e identifique erro de escopo/SAN."
+hints = [
+    "Compare caminhos padrao de CA bundle (/etc/ssl, /etc/pki, /usr/local/share/certs).",
+    "Inspecione validade, emissor e nomes alternativos (SAN) em leaks/cert_meta.json."
+]
+
+[levels.os_notes]
+debian = "update-ca-certificates e /etc/ssl/certs."
+rocky = "update-ca-trust e /etc/pki/ca-trust."
+alpine = "update-ca-certificates e /etc/ssl/certs."
+freebsd = "certctl e /usr/local/share/certs."
+openbsd = "/etc/ssl/cert.pem e acme-client."
+netbsd = "certctl e /etc/openssl/certs."
+omnios = "/etc/certs/CA e /etc/openssl/certs."
+
+[[levels]]
+number = 2
+title = "Isolamento com Containers Efemeros"
+category = "sandbox"
+port = 8401
+points = 150
+flag_file = "flag2.txt"
+briefing = "Audite o ambiente efemero que hospeda o emissor de tokens (Podman/Docker, Jail leve, Zone efemera ou VM pura)."
+hints = [
+    "Verifique montagens de volume (:ro), permissoes de socket e mapeamento de usuario.",
+    "Em OpenBSD e NetBSD, avalie o isolamento nativo em modo VM pura."
+]
+
+[levels.os_notes]
+debian = "Podman rootless ou Docker efemero dentro da VM."
+rocky = "Podman rootless com subuid/subgid e labels SELinux."
+alpine = "Container efemero leve em modo VM."
+freebsd = "Jail leve efemera com isolamento de filesystem."
+openbsd = "Modo VM pura (container_mode = unsupported_native)."
+netbsd = "Modo VM pura (container_mode = unsupported_native)."
+omnios = "Zone nativa efemera isolada."
+
+[[levels]]
+number = 3
+title = "Servico mTLS & Validacao de Cliente"
+category = "pki"
+port = 8401
+points = 200
+flag_file = "flag3.txt"
+briefing = "Audite a configuracao mTLS entre cliente e backend e localize permissoes excessivas na chave privada de servico."
+hints = [
+    "Confirme se o servidor exige certificado de cliente valido assinado pela CA interna.",
+    "Verifique dono e modo da chave privada (esperado 0600 ou 0640)."
+]
+
+[levels.os_notes]
+debian = "OpenSSL padrao com politicas de sistema."
+rocky = "crypto-policies em /etc/crypto-policies."
+alpine = "OpenSSL sobre musl libc."
+freebsd = "OpenSSL de base e certificados locais."
+openbsd = "LibreSSL nativo com verificacao estrita."
+netbsd = "OpenSSL de base."
+omnios = "OpenSSL e integracao com trust store illumos."
+
+[[levels]]
+number = 4
+title = "Rotacao & Politica de Cifras"
+category = "hardening"
+port = 8401
+points = 250
+flag_file = "flag4.txt"
+briefing = "Revise a politica TLS 1.3, revogacao de certificados (CRL) e separacao de chaves entre host e ambiente efemero."
+hints = [
+    "Consulte leaks/crl.json para identificar seriais revogados.",
+    "Garanta que chaves privadas nunca sejam montadas com escrita no container."
+]
+
+[levels.os_notes]
+debian = "TLS minimo 1.2/1.3 e volumes :ro."
+rocky = "crypto-policies DEFAULT/FUTURE e :ro,Z."
+alpine = "Configuracao minima sem pacotes extras."
+freebsd = "Nullfs somente leitura na Jail."
+openbsd = "Politica LibreSSL e pf restringindo portas."
+netbsd = "Politica OpenSSL e npf restringindo portas."
+omnios = "lofs somente leitura na Zone."

@@ -1,0 +1,48 @@
+[track]
+id = "proxyrelay"
+codename = "ProxyRelay"
+title = "ProxyRelay: Allowlist Canônica de Upstream"
+summary = "Auditoria de um encaminhador de webhooks que valida URLs de upstream em loopback."
+version = "1.0"
+mode = "oneshot"
+section = "containers"
+runtime = "incus"
+host_os = "any"
+primary_os = "debian"
+supported_oses = ["debian", "alpine", "freebsd"]
+style = "narrative"
+difficulty = "medium"
+content_class = "evergreen"
+focus = ["backend", "logic", "network"]
+unlock_writeup_on_solve = true
+
+[service]
+stack = "python"
+runtime = "container"
+command = "python3 app.py"
+port = 8097
+stack_family = "moderna"
+
+[infra]
+hosting = "cloud"
+craft = "artesanal"
+lifecycle = "efemero"
+stack_family = "moderna"
+
+[target.constraints]
+families = ["linux", "bsd"]
+init = "any"
+
+[flags]
+prefix = "PROXY"
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+name = "Canonicalização de Egress"
+category = "api-routing"
+port = 8097
+points = 325
+flag_file = "proxyrelay_l1.flag"
+tier = "foundation"

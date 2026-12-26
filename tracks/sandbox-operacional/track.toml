@@ -1,0 +1,76 @@
+[track]
+id = "sandbox-operacional"
+codename = "Trilha Sandbox: Primeiro Contato"
+summary = "Trilha introdutória sem pressão para conhecer o fluxo de níveis, intro.md, dossiê, Almanaque e submissão de flags no PolyCTF."
+version = "1.0"
+section = "vms"
+runtime = "any"
+host_os = "any"
+primary_os = "debian"
+supported_oses = ["debian", "alpine", "freebsd", "openbsd"]
+style = "sandbox"
+mode = "track"
+difficulty = "sandbox"
+content_class = "evergreen"
+focus = ["frontend", "os"]
+unlock_writeup_on_solve = true
+
+[infra]
+hosting = "homelab"
+craft = "artesanal"
+lifecycle = "persistente"
+stack_family = "classica"
+
+[service]
+stack = "python-stdlib"
+runtime = "any"
+command = "python3 app.py"
+port = 8091
+stack_family = "classica"
+
+[target]
+os = "debian"
+
+[target.constraints]
+families = ["debian", "alpine", "freebsd", "openbsd"]
+init = "any"
+min_isa = "x86-64-v1"
+
+[flags]
+dynamic_dir = "/var/lib/polyctf/sandbox-operacional"
+env_override = "POLYCTF_FLAG_DIR"
+prefix = "POLYCTF"
+
+[[levels]]
+number = 1
+title = "Reconhecimento de Superfície"
+category = "recon"
+port = 8091
+points = 50
+flag_file = "flag1.txt"
+briefing = "Leia o intro.md, inspecione o cabeçalho HTTP do alvo em 127.0.0.1:8091 e capture a primeira flag de boas-vindas."
+hints = [
+  "Use curl -i http://127.0.0.1:8091/ para inspecionar cabeçalhos e corpo.",
+  "A flag segue o formato POLYCTF{...}."
+]
+tier = "sandbox"
+module = "sandbox-m1"
+learning_goal = "Entender o ciclo briefing -> reconhecimento -> submissão de flag."
+atomic_skills = ["http-headers", "flag-submission"]
+
+[[levels]]
+number = 2
+title = "Leitura de Artefato e Almanaque"
+category = "os"
+port = 8091
+points = 75
+flag_file = "flag2.txt"
+briefing = "Consulte o Almanaque da operação e localize o arquivo de status exposto em /status.txt no serviço local (porta 8091)."
+hints = [
+  "Abra a aba Almanaque dentro da operação para revisar o checklist de enumeração.",
+  "Verifique /status.txt no serviço local: curl -s http://127.0.0.1:8091/status.txt."
+]
+tier = "sandbox"
+module = "sandbox-m2"
+learning_goal = "Usar o Almanaque integrado como referência rápida durante a operação."
+atomic_skills = ["almanac-lookup", "path-discovery"]

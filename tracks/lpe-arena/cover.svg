@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" role="img" aria-label="LPE ARENA">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070a12"/>
+      <stop offset="55%" stop-color="#0f1626"/>
+      <stop offset="100%" stop-color="#f43f5e" stop-opacity="0.28"/>
+    </linearGradient>
+    <linearGradient id="acc" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f43f5e"/>
+      <stop offset="100%" stop-color="#fb7185"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .pulse { animation: pulse 4s ease-in-out infinite; }
+    .drift { animation: drift 6s ease-in-out infinite; }
+    .dash { stroke-dasharray: 8 6; animation: dash 5s linear infinite; }
+    .sweep { transform-origin: 530px 100px; animation: spin 7s linear infinite; }
+    @keyframes pulse { 0%,100% { opacity: 0.72; } 50% { opacity: 1; } }
+    @keyframes drift { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-4px); } }
+    @keyframes dash { to { stroke-dashoffset: -56; } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+  <rect width="640" height="200" fill="url(#bg)"/>
+  <g stroke="#f43f5e" stroke-opacity="0.08" stroke-width="1">
+    <line x1="0" y1="50" x2="640" y2="50"/><line x1="0" y1="100" x2="640" y2="100"/><line x1="0" y1="150" x2="640" y2="150"/>
+    <line x1="160" y1="0" x2="160" y2="200"/><line x1="320" y1="0" x2="320" y2="200"/><line x1="480" y1="0" x2="480" y2="200"/>
+  </g>
+  <rect x="0" y="0" width="6" height="200" fill="url(#acc)"/>
+
+    <polyline points="440,160 476,160 476,134 512,134 512,108 548,108 548,82 584,82 584,56 610,56" fill="none" stroke="#fb7185" stroke-width="3" class="dash"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+    <rect x="34" y="34" width="150" height="22" rx="4" fill="#f43f5e" fill-opacity="0.18" stroke="#fb7185" stroke-opacity="0.5"/>
+    <text x="44" y="49" fill="#fb7185" font-size="11" font-weight="700" letter-spacing="1.2">PRIV / LPE</text>
+    <text x="34" y="106" fill="#e6edf7" font-size="28" font-weight="800" letter-spacing="1">LPE ARENA</text>
+    <text x="34" y="136" fill="#93a4bd" font-size="13">Escalação de privilégios local</text>
+    <line x1="34" y1="162" x2="210" y2="162" stroke="url(#acc)" stroke-width="2"/>
+  </g>
+</svg>

@@ -126,7 +126,7 @@ class TestWebHeadAndLeakFilenameSafety(unittest.TestCase):
 
     def test_do_head_matches_get_headers_without_body(self) -> None:
         """Return identical status, CSP, and Content-Length with empty body on HEAD."""
-        for route in ("/", "/api/doctor", "/api/leaks/oneshot-ledgermind/schema.sql"):
+        for route in ("/", "/api/doctor", "/api/leaks/ledgermind/schema.sql"):
             conn = http.client.HTTPConnection("127.0.0.1", self.server.bound_port, timeout=5)
             try:
                 conn.request("GET", route)
@@ -148,7 +148,7 @@ class TestWebHeadAndLeakFilenameSafety(unittest.TestCase):
 
     def test_read_track_leak_rejects_unsafe_filenames(self) -> None:
         """Block quotes, CRLF, and traversal names before filesystem access."""
-        track = load_track(Path(__file__).resolve().parents[1] / "tracks" / "oneshot-ledgermind")
+        track = load_track(Path(__file__).resolve().parents[1] / "tracks" / "ledgermind")
         for bad_name in ('bad"name.sql', "a\r\nb.sql", "../secret.txt", "sub/schema.sql"):
             with self.assertRaises(PolyCTFSecurityError):
                 read_track_leak(track, bad_name)

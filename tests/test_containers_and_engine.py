@@ -49,7 +49,7 @@ class TestContainersAndEngine(unittest.TestCase):
     def test_freebsd_prefers_shell_lxc_dispatcher_when_available(self) -> None:
         spec = ContainerLaunchSpec(
             name="polyctf-demo-devuan",
-            track_id="s1-web-core",
+            track_id="web-core",
             os_id="devuan",
             runtime="jail",
             host_os="freebsd",
@@ -72,7 +72,7 @@ class TestContainersAndEngine(unittest.TestCase):
     def test_verify_track_preserves_windows_env_on_nt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             eng = PolyCTFEngine(data_dir=Path(tmp))
-            track = eng.get_track("oneshot-ledgermind")
+            track = eng.get_track("ledgermind")
             captured: dict[str, str] = {}
 
             def fake_run(cmd, **kwargs):
@@ -84,7 +84,7 @@ class TestContainersAndEngine(unittest.TestCase):
                 {"SYSTEMROOT": r"C:\Windows", "WINDIR": r"C:\Windows", "TEMP": r"C:\Temp", "TMP": r"C:\Temp"},
                 clear=False,
             ), mock.patch("polyctf.core.engine.subprocess.run", side_effect=fake_run):
-                res = eng.verify_track("oneshot-ledgermind")
+                res = eng.verify_track("ledgermind")
             self.assertTrue(res["passed"])
             for key in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP"):
                 self.assertIn(key, captured)
@@ -100,11 +100,11 @@ class TestContainersAndEngine(unittest.TestCase):
             self.assertFalse(status["active"])
             self.assertIsNone(status["instance"])
 
-    def test_submit_oneshot_ledgermind_accepts_diegetic_flag(self) -> None:
+    def test_submit_ledgermind_accepts_diegetic_flag(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             eng = PolyCTFEngine(data_dir=Path(tmp))
             res = eng.submit_flag(
-                "oneshot-ledgermind",
+                "ledgermind",
                 "debian",
                 1,
                 "LEDGER{real_active_users_0007_audit_ok}",

@@ -1,0 +1,68 @@
+[track]
+id = "cloud-metadata-escape"
+codename = "Cloud Metadata"
+version = "1.0"
+mode = "track"
+section = "containers"
+runtime = "container"
+host_os = "any"
+primary_os = "alpine"
+supported_oses = ["alpine", "amazonlinux", "flatcar", "talos"]
+style = "classic"
+difficulty = "hard"
+content_class = "evergreen"
+focus = ["backend", "network", "os"]
+summary = "Auditoria defensiva em Alpine Linux cobrindo metadados de instancia, armazenamento de objetos e isolamento de API de container em loopback."
+unlock_writeup_on_solve = true
+
+[service]
+stack = "python"
+runtime = "container"
+command = "python3 app.py"
+port = 8540
+stack_family = "moderna"
+
+[infra]
+hosting = "cloud"
+craft = "corporativo"
+lifecycle = "efemero"
+stack_family = "moderna"
+
+[target.constraints]
+families = ["linux"]
+init = "non-systemd"
+
+[flags]
+prefix = "CLOUDMETA"
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Cabecalho de Sessao de Metadados"
+category = "access-control"
+port = 8541
+points = 200
+flag_file = "cloud_meta_l1.flag"
+briefing = "Revise leaks/imds_policy.json e valide a rota simulada /latest/meta-data/role com o cabecalho de sessao esperado."
+hints = ["Consulte imds_token em leaks/imds_policy.json."]
+
+[[levels]]
+number = 2
+title = "Politica de Bucket de Objetos"
+category = "storage-acl"
+port = 8542
+points = 200
+flag_file = "cloud_meta_l2.flag"
+briefing = "Verifique a chave de leitura de auditoria em leaks/bucket_policy.json e consulte /api/bucket/object."
+hints = ["Envie o parametro key e object configurados em leaks/bucket_policy.json."]
+
+[[levels]]
+number = 3
+title = "Escopo da API de Container"
+category = "container-isolation"
+port = 8543
+points = 250
+flag_file = "cloud_meta_l3.flag"
+briefing = "Valide o cabecalho de auditoria do socket simulado em /api/container/inspect."
+hints = ["Consulte socket_scope em leaks/imds_policy.json."]

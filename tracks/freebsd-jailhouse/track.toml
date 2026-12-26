@@ -1,0 +1,85 @@
+[track]
+id = "freebsd-jailhouse"
+codename = "Jailhouse ZFS"
+version = "2.1"
+section = "specialized"
+runtime = "qemu"
+primary_os = "freebsd"
+style = "specialized"
+summary = "Trilha assinatura do FreeBSD cobrindo Jails artesanais, Capsicum, delegacao ZFS e firewall pf/ipfw."
+supported_oses = ["freebsd"]
+
+mode = "track"
+difficulty = "hard"
+content_class = "evergreen"
+focus = ["os"]
+host_os = "any"
+unlock_writeup_on_solve = true
+
+[infra]
+hosting = "homelab"
+craft = "artesanal"
+lifecycle = "persistente"
+stack_family = "sistema"
+
+[service]
+stack = "python-http-stdlib"
+runtime = "native"
+command = "python3 app.py"
+port = 8301
+stack_family = "sistema"
+
+[target.constraints]
+init = "non-systemd"
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Jail Artesanal & Parametros allow.*"
+category = "isolation"
+port = 8301
+points = 150
+flag_file = "flag1.txt"
+briefing = "Audite o parser /etc/jail.conf em /api/jail/inspect e aponte o parametro que enfraquece a Jail edgeweb."
+hints = ["Compare strictweb com edgeweb verificando allow.mount.devfs e enforce_statfs."]
+[levels.os_notes]
+freebsd = "Jails nativas configuradas sem gerenciadores externos."
+
+[[levels]]
+number = 2
+title = "Delegacao ZFS & Snapshots"
+category = "host"
+port = 8301
+points = 200
+flag_file = "flag2.txt"
+briefing = "Inspecione snapshots do dataset zroot/jails/edgeweb em /api/zfs/read para localizar segredos retidos."
+hints = ["Compare o estado head com o snapshot historico pre-rotate."]
+[levels.os_notes]
+freebsd = "Controle de datasets ZFS delegados para usuarios nao-root."
+
+[[levels]]
+number = 3
+title = "Capsicum Capability Mode"
+category = "sandbox"
+port = 8301
+points = 250
+flag_file = "flag3.txt"
+briefing = "Valide o acesso relativo por descritor em /api/capsicum/open usando openat e direitos minimos."
+hints = ["Solicite apenas CAP_READ e CAP_LOOKUP sobre flag3.txt via mode=openat."]
+[levels.os_notes]
+freebsd = "Sandboxing nativo de processo via Capsicum."
+
+[[levels]]
+number = 4
+title = "pf/ipfw & rc.d Endurecido"
+category = "hardening"
+port = 8301
+points = 250
+flag_file = "flag4.txt"
+briefing = "Avalie a semantica quick/default-deny de pf em /api/pf/audit confirmando a unica porta liberada."
+hints = ["Compare o resultado de tcp/22 versus tcp/443 com policy=default-deny."]
+[levels.os_notes]
+freebsd = "Integracao de rc.d, Jail, ZFS e pf/ipfw."

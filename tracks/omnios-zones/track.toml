@@ -1,0 +1,73 @@
+[track]
+id = "omnios-zones"
+codename = "Sunlit Zones"
+version = "2.1"
+section = "specialized"
+runtime = "qemu"
+primary_os = "omnios"
+style = "specialized"
+summary = "Trilha assinatura do OmniOS/illumos cobrindo Native Zones, manifestos SMF XML, RBAC/pfexec e DTrace."
+supported_oses = ["omnios"]
+
+mode = "track"
+difficulty = "hard"
+content_class = "evergreen"
+focus = ["os"]
+host_os = "any"
+unlock_writeup_on_solve = true
+
+[infra]
+hosting = "homelab"
+craft = "corporativo"
+lifecycle = "persistente"
+stack_family = "sistema"
+
+[service]
+stack = "python-http-stdlib"
+runtime = "native"
+command = "python3 app.py"
+port = 8304
+stack_family = "sistema"
+
+[target.constraints]
+init = "non-systemd"
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Manifestos SMF & Propriedades"
+category = "host"
+port = 8304
+points = 150
+flag_file = "flag1.txt"
+briefing = "Inspecione o manifesto XML de svc:/site/sunlit:default via /api/smf/manifest para localizar o token exposto em config/secret_token."
+hints = ["Consulte propriedades do grupo config no manifesto SMF XML."]
+[levels.os_notes]
+omnios = "Gerenciamento declarativo de servicos via SMF."
+
+[[levels]]
+number = 2
+title = "RBAC & Privilegios Finos (pfexec)"
+category = "host"
+port = 8304
+points = 200
+flag_file = "flag2.txt"
+briefing = "Audite os perfis e privilegios em /api/rbac/check para localizar qual usuario herda privilegios excessivos."
+hints = ["Compare viewer versus analyst com action=audit-excess."]
+[levels.os_notes]
+omnios = "Controle granular de privilegios sem root monolitico."
+
+[[levels]]
+number = 3
+title = "Native Zones & Observabilidade DTrace"
+category = "isolation"
+port = 8304
+points = 250
+flag_file = "flag3.txt"
+briefing = "Audite a fronteira de montagens lofs das zones em /api/zone/config identificando qual zone monta o host em leitura-escrita."
+hints = ["Compare sunlit-strict versus sunlit-app com check=lofs."]
+[levels.os_notes]
+omnios = "Zones nativas sobre ZFS com instrumentacao DTrace."

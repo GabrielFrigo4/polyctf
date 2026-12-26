@@ -1,0 +1,5 @@
+[
+	{ "unit": "sshd.service", "user": "root", "baseline": true },
+	{ "unit": "cron.service", "user": "root", "baseline": true },
+	{ "unit": "sync-metrics.timer", "user": "svc-audit", "baseline": false }
+]

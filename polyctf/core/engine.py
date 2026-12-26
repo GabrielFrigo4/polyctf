@@ -17,6 +17,7 @@ from polyctf.core.attackbox import (
 )
 from polyctf.core.catalog import (
     CONTAINER_PROFILES,
+    OS_METADATA,
     get_catalog_payload,
     normalize_os_id,
 )
@@ -46,6 +47,7 @@ from polyctf.core.hypervisor import (
     stop_vm_pid,
 )
 from polyctf.core.images import base_image_path, create_cow_overlay, get_image_spec
+from polyctf.core.isa import detect_cpu_isa, is_isa_compatible
 from polyctf.core.security import PolyCTFSecurityError, validate_identifier, validate_level
 from polyctf.core.state import StateStore, get_data_dir
 from polyctf.core.tracks import (
@@ -55,8 +57,10 @@ from polyctf.core.tracks import (
     discover_tracks,
     import_track_pack,
     read_track_almanac,
+    read_track_cover,
     read_track_dossier,
     read_track_leak,
+    read_track_tutorial,
     read_track_writeup,
 )
 
@@ -83,16 +87,80 @@ class PolyCTFEngine:
         self._extra_track_dirs = [self.user_tracks_dir] + (extra_track_dirs or [])
 
     def run_doctor(self) -> dict[str, Any]:
-        """Return host readiness, hypervisor and container capabilities, and data paths."""
+        """Return host readiness, hypervisor and container capabilities, CPU ISA, and data paths."""
         info = doctor()
         host_os = detect_container_host()
         runtimes = probe_container_runtimes()
         profile = CONTAINER_PROFILES.get(host_os)
         info["data_dir"] = str(self.data_dir)
         info["host_os"] = host_os
+        info["cpu_isa"] = detect_cpu_isa()
         info["container_runtimes"] = runtimes
         info["container_profile"] = profile
         return info
+
+    def evaluate_track_compatibility(
+        self,
+        track: TrackSpec | str,
+        host_isa: str | None = None,
+    ) -> dict[str, Any]:
+        """Evaluate track [target.constraints] against host CPU ISA and target OS metadata."""
+        spec = self.get_track(track) if isinstance(track, str) else track
+        detected = detect_cpu_isa() if host_isa is None else {"isa_level": host_isa}
+        effective_host_isa = str(detected.get("isa_level", ""))
+        warnings: list[str] = []
+        blockers: list[str] = []
+
+        min_isa = spec.constraints.min_isa
+        target_os_base = spec.target_os.split(":", 1)[0].strip().lower() if spec.target_os else ""
+        os_meta = OS_METADATA.get(target_os_base) if target_os_base else None
+        if not min_isa and os_meta:
+            min_isa = os_meta.get("min_isa", "")
+
+        if min_isa:
+            ok, reason = is_isa_compatible(effective_host_isa, min_isa)
+            if not ok:
+                blockers.append(reason)
+
+        if spec.constraints.families:
+            allowed_fams = set(spec.constraints.families)
+            if os_meta and os_meta.get("family") not in allowed_fams:
+                blockers.append(
+                    f"Target OS {target_os_base} family '{os_meta.get('family')}' "
+                    f"not in allowed families {sorted(allowed_fams)}."
+                )
+            elif not os_meta:
+                warnings.append(
+                    f"Track restricts target families to {sorted(allowed_fams)}; verify selected OS matches."
+                )
+
+        if spec.constraints.init and spec.constraints.init != "any":
+            req_init = spec.constraints.init
+            if os_meta and os_meta.get("init") != req_init:
+                blockers.append(
+                    f"Target OS {target_os_base} uses init '{os_meta.get('init')}', "
+                    f"but track requires '{req_init}'."
+                )
+            elif not os_meta:
+                warnings.append(
+                    f"Track requires init '{req_init}'; verify selected OS matches."
+                )
+
+        return {
+            "compatible": len(blockers) == 0,
+            "warnings": warnings,
+            "blockers": blockers,
+            "host_isa": effective_host_isa,
+            "min_isa": min_isa,
+        }
+
+    def get_track_cover(self, track_id: str) -> bytes | None:
+        """Return raw cover image bytes for a track if present."""
+        return read_track_cover(self.get_track(track_id))
+
+    def get_track_tutorial(self, track_id: str, level: int | str) -> str | None:
+        """Return per-level tutorial markdown text for a track if present."""
+        return read_track_tutorial(self.get_track(track_id), level)
 
     def run_doctor_smoke(self, timeout_sec: float = 5.0) -> dict[str, Any]:
         """Run a safe, non-destructive live self-test of the local host environment."""

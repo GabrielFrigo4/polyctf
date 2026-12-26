@@ -93,11 +93,11 @@ class TestEtapa72C(unittest.TestCase):
         self.assertEqual(status, 200)
         tracks = {t["id"]: t for t in data["tracks"]}
         expected = {
-            "oneshot-ledgermind",
-            "oneshot-badgeforge",
-            "oneshot-vaultscope",
-            "oneshot-daemonwatch",
-            "oneshot-kernellock",
+            "ledgermind",
+            "badgeforge",
+            "vaultscope",
+            "daemonwatch",
+            "kernellock",
         }
         self.assertTrue(expected.issubset(tracks.keys()))
         for tid in expected:
@@ -110,7 +110,7 @@ class TestEtapa72C(unittest.TestCase):
         st, data = self._req("/api/tracks?mode=oneshot&difficulty=hard&focus=binary")
         self.assertEqual(st, 200)
         ids = [t["id"] for t in data["tracks"]]
-        self.assertEqual(sorted(ids), ["oneshot-elfaudit", "oneshot-kernellock"])
+        self.assertEqual(sorted(ids), ["elfaudit", "kernellock"])
 
 
 if __name__ == "__main__":

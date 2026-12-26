@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Kali Linux">
+  <rect width="32" height="32" rx="6" fill="#081523"/>
+  <path fill="none" stroke="#367bf0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+        d="M7 10.5c5.5-2.5 11.5-1.5 16 2.5-3.8-.5-6.5.8-8.2 3.2 2.8-.2 5.4.8 7.4 3.2-3.6-.8-6.8-.2-9.5 2 2.2.8 4.4 2.1 6.3 4.1-4.8-.6-8.4-2.8-10.5-6.5 2.4-2.8 1.5-6-1.5-8.5z"/>
+</svg>

@@ -1,0 +1,2 @@
+# Auditoria de privilegios especiais (metadados simulados)
+binary=/usr/local/bin/health-agent scope=minimal mount=nosuid

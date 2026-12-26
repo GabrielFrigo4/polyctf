@@ -1,0 +1,64 @@
+[track]
+id = "homelab-caddy"
+codename = "HomeLab Caddy"
+version = "1.0"
+mode = "track"
+section = "containers"
+runtime = "container"
+host_os = "any"
+primary_os = "devuan"
+supported_oses = ["devuan", "debian", "alpine", "artix"]
+style = "classic"
+difficulty = "easy"
+content_class = "evergreen"
+focus = ["frontend", "backend", "network"]
+summary = "Auditoria de um Home Lab com Devuan, proxy reverso Caddy e backend Node.js focada em cabecalhos de encaminhamento e rotas administrativas."
+unlock_writeup_on_solve = true
+
+[service]
+stack = "node"
+runtime = "container"
+command = "python3 app.py"
+port = 8520
+stack_family = "moderna"
+
+[infra]
+hosting = "homelab"
+craft = "artesanal"
+lifecycle = "persistente"
+stack_family = "moderna"
+
+[target.constraints]
+families = ["linux"]
+init = "non-systemd"
+
+[flags]
+prefix = "HOMELAB"
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Cabecalhos de Proxy Confiavel"
+category = "access-control"
+port = 8521
+points = 100
+flag_file = "homelab_caddy_l1.flag"
+briefing = "Revise leaks/Caddyfile e verifique qual cabecalho de proxy o backend local aceita na rota /internal/status."
+hints = [
+    "Verifique o bloco reverse_proxy em leaks/Caddyfile.",
+    "Envie o cabecalho X-Forwarded-Host configurado para o painel interno."
+]
+
+[[levels]]
+number = 2
+title = "Isolamento de Metricas e Admin"
+category = "info-exposure"
+port = 8522
+points = 150
+flag_file = "homelab_caddy_l2.flag"
+briefing = "Identifique o caminho de diagnostico configurado no proxy e valide sua protecao via rota /api/metrics."
+hints = [
+    "Procure o valor de metrics_key em leaks/Caddyfile.",
+    "Consulte /api/metrics?key=<valor>."
+]

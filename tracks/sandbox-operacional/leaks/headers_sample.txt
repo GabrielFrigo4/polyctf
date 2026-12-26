@@ -1,0 +1,7 @@
+HTTP/1.1 200 OK
+Content-Type: text/plain; charset=utf-8
+X-Sandbox-Flag: POLYCTF{exemplo-de-cabecalho-redigido}
+Content-Length: 74
+
+# Amostra de cabeçalho para referência do Fichário (Leaks).
+# O valor real é gerado dinamicamente em POLYCTF_FLAG_DIR/flag1.txt.

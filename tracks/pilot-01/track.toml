@@ -14,8 +14,21 @@ supported_oses = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "
 
 [infra]
 hosting = "vps"
-craft = "handcrafted-dev"
-lifecycle = "pet"
+craft = "artesanal"
+lifecycle = "persistente"
+stack_family = "classica"
+
+[service]
+stack = "python-sqlite-c11"
+runtime = "qemu"
+command = "python3 level1_web/app.py"
+port = 8081
+stack_family = "classica"
+
+[target.constraints]
+families = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]
+init = "any"
+min_isa = "x86-64-v1"
 
 [flags]
 prefix = "POLYCTF"

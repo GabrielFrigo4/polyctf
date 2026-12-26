@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Azure Linux">
+  <rect width="32" height="32" rx="6" fill="#071a2b"/>
+  <polygon points="15.5,6 21,6 11.5,24 6,24" fill="#0089d6"/>
+  <polygon points="16.5,11 26,24 14.5,24 19,19.2" fill="#38bdf8"/>
+</svg>

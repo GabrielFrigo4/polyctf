@@ -1,0 +1,6 @@
+{
+	"imds_version": "v2",
+	"imds_token": "imds-v2-audit-session",
+	"socket_scope": "container-inspect-ro",
+	"note": "Regras simuladas de auditoria defensiva em ambiente loopback."
+}

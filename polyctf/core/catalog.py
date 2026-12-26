@@ -246,14 +246,25 @@ DEFAULT_MITIGATIONS: dict[str, dict[str, str]] = {
 }
 
 ALLOWED_IMAGE_HOSTS: dict[str, frozenset[str]] = {
+    "windows": frozenset({"www.microsoft.com", "software-download.microsoft.com"}),
+    "ubuntu": frozenset({"cloud-images.ubuntu.com", "releases.ubuntu.com"}),
     "debian": frozenset({"deb.debian.org", "cloud.debian.org", "cdimage.debian.org"}),
-    "rocky": frozenset({"dl.rockylinux.org", "download.rockylinux.org"}),
+    "devuan": frozenset({"deb.devuan.org", "pkgmaster.devuan.org"}),
     "alpine": frozenset({"dl-cdn.alpinelinux.org", "alpinelinux.org"}),
+    "rocky": frozenset({"dl.rockylinux.org", "download.rockylinux.org"}),
+    "almalinux": frozenset({"repo.almalinux.org"}),
+    "arch": frozenset({"geo.mirror.pkgbuild.com", "mirror.pkgbuild.com"}),
+    "artix": frozenset({"iso.artixlinux.org", "mirrors.dotsrc.org"}),
     "freebsd": frozenset({"download.freebsd.org", "www.freebsd.org"}),
     "openbsd": frozenset({"cdn.openbsd.org", "ftp.openbsd.org"}),
     "netbsd": frozenset({"cdn.netbsd.org", "ftp.netbsd.org"}),
     "omnios": frozenset({"downloads.omnios.org"}),
-    "devuan": frozenset({"deb.devuan.org", "pkgmaster.devuan.org"}),
+    "kali": frozenset({"cdimage.kali.org", "http.kali.org"}),
+    "amazonlinux": frozenset({"cdn.amazonlinux.com"}),
+    "oraclelinux": frozenset({"yum.oracle.com"}),
+    "azurelinux": frozenset({"aka.ms", "github.com"}),
+    "flatcar": frozenset({"stable.release.flatcar-linux.net"}),
+    "talos": frozenset({"github.com", "factory.talos.dev"}),
 }
 
 _OS_ALIASES: dict[str, str] = {
@@ -271,6 +282,9 @@ def get_catalog_payload() -> dict[str, Any]:
     """Return a JSON-serializable snapshot of the PolyCTF OS and runtime catalog."""
     return {
         "vm_oses": list(VM_OS_IDS),
+        "all_oses": list(ALL_OS_IDS),
+        "os_roles": {k: list(v) for k, v in OS_ROLE_CATALOG.items()},
+        "os_metadata": {k: dict(v) for k, v in OS_METADATA.items()},
         "container_profiles": {
             host: {**cfg, "oses": list(cfg["oses"])}
             for host, cfg in CONTAINER_PROFILES.items()
@@ -295,6 +309,9 @@ OS_ROLE_CATALOG: dict[str, tuple[str, ...]] = {
         "devuan",
         "alpine",
         "rocky",
+        "almalinux",
+        "arch",
+        "artix",
         "freebsd",
         "openbsd",
         "netbsd",
@@ -308,6 +325,148 @@ OS_ROLE_CATALOG: dict[str, tuple[str, ...]] = {
         "flatcar",
         "talos",
     ),
+}
+
+ALL_OS_IDS: tuple[str, ...] = (
+    OS_ROLE_CATALOG["global"]
+    + OS_ROLE_CATALOG["attackbox_only"]
+    + OS_ROLE_CATALOG["target_only"]
+)
+
+OS_METADATA: dict[str, dict[str, str]] = {
+    "windows": {
+        "family": "windows",
+        "init": "windows-scm",
+        "min_isa": "x86-64-v1",
+        "role": "global",
+        "label": "Windows",
+    },
+    "ubuntu": {
+        "family": "linux",
+        "init": "systemd",
+        "min_isa": "x86-64-v1",
+        "role": "global",
+        "label": "Ubuntu",
+    },
+    "debian": {
+        "family": "linux",
+        "init": "systemd",
+        "min_isa": "x86-64-v1",
+        "role": "global",
+        "label": "Debian",
+    },
+    "devuan": {
+        "family": "linux",
+        "init": "non-systemd",
+        "min_isa": "x86-64-v1",
+        "role": "global",
+        "label": "Devuan",
+    },
+    "alpine": {
+        "family": "linux",
+        "init": "non-systemd",
+        "min_isa": "x86-64-v1",
+        "role": "global",
+        "label": "Alpine Linux",
+    },
+    "rocky": {
+        "family": "linux",
+        "init": "systemd",
+        "min_isa": "x86-64-v2",
+        "role": "global",
+        "label": "Rocky Linux",
+    },
+    "almalinux": {
+        "family": "linux",
+        "init": "systemd",
+        "min_isa": "x86-64-v2",
+        "role": "global",
+        "label": "AlmaLinux",
+    },
+    "arch": {
+        "family": "linux",
+        "init": "systemd",
+        "min_isa": "x86-64-v1",
+        "role": "global",
+        "label": "Arch Linux",
+    },
+    "artix": {
+        "family": "linux",
+        "init": "non-systemd",
+        "min_isa": "x86-64-v1",
+        "role": "global",
+        "label": "Artix Linux",
+    },
+    "freebsd": {
+        "family": "bsd",
+        "init": "non-systemd",
+        "min_isa": "x86-64-v1",
+        "role": "global",
+        "label": "FreeBSD",
+    },
+    "openbsd": {
+        "family": "bsd",
+        "init": "non-systemd",
+        "min_isa": "x86-64-v1",
+        "role": "global",
+        "label": "OpenBSD",
+    },
+    "netbsd": {
+        "family": "bsd",
+        "init": "non-systemd",
+        "min_isa": "x86-64-v1",
+        "role": "global",
+        "label": "NetBSD",
+    },
+    "omnios": {
+        "family": "illumos",
+        "init": "non-systemd",
+        "min_isa": "x86-64-v1",
+        "role": "global",
+        "label": "OmniOS",
+    },
+    "kali": {
+        "family": "linux",
+        "init": "systemd",
+        "min_isa": "x86-64-v1",
+        "role": "attackbox_only",
+        "label": "Kali Linux",
+    },
+    "amazonlinux": {
+        "family": "linux",
+        "init": "systemd",
+        "min_isa": "x86-64-v1",
+        "role": "target_only",
+        "label": "Amazon Linux",
+    },
+    "oraclelinux": {
+        "family": "linux",
+        "init": "systemd",
+        "min_isa": "x86-64-v2",
+        "role": "target_only",
+        "label": "Oracle Linux",
+    },
+    "azurelinux": {
+        "family": "linux",
+        "init": "systemd",
+        "min_isa": "x86-64-v1",
+        "role": "target_only",
+        "label": "Azure Linux",
+    },
+    "flatcar": {
+        "family": "linux",
+        "init": "systemd",
+        "min_isa": "x86-64-v1",
+        "role": "target_only",
+        "label": "Flatcar Linux",
+    },
+    "talos": {
+        "family": "linux",
+        "init": "systemd",
+        "min_isa": "x86-64-v1",
+        "role": "target_only",
+        "label": "Talos Linux",
+    },
 }
 
 RUNTIME_TAXONOMY: tuple[str, ...] = (
@@ -326,23 +485,27 @@ RUNTIME_TAXONOMY: tuple[str, ...] = (
 
 INFRA_TAXONOMY: dict[str, dict[str, str]] = {
     "hosting": {
+        "homelab": "Home Lab",
         "vps": "VPS",
-        "cloud": "Nuvem",
-        "paas": "PaaS",
-        "shared": "Hospedagem Compartilhada",
-        "homelab": "Laboratório Local",
+        "cloud": "Cloud",
+        "edge": "Edge",
     },
     "craft": {
-        "ai-vibe": "Prototipado por IA",
-        "ai-assisted": "Assistido por IA",
-        "handcrafted-dev": "Código Manual",
-        "artisan-sec": "Endurecido Manualmente",
-        "enterprise-sec": "Padrão Corporativo",
+        "artesanal": "Artesanal",
+        "ia-generativa": "IA Generativa",
+        "corporativo": "Corporativo",
     },
     "lifecycle": {
-        "pet": "Servidor Persistente",
-        "cattle": "Instância Efêmera",
-        "drifted": "Configuração com Drift",
+        "persistente": "Persistente",
+        "efemero": "Efêmero",
+        "com-drift": "Com Drift",
+    },
+    "stack_family": {
+        "classica": "Stack Clássica",
+        "moderna": "Stack Moderna",
+        "legada": "Stack Legada",
+        "nativo": "Nativo",
+        "sistema": "Sistema",
     },
 }
 

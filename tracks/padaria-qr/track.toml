@@ -1,0 +1,58 @@
+[track]
+id = "padaria-qr"
+codename = "Padaria do Zé: Cardápio QR"
+summary = "Tutorial guiado em um app de cardápio QR vibe-codado em PaaS onde a política de acesso (RLS) do backend foi deixada aberta para a chave pública do frontend."
+version = "1.0"
+section = "vms"
+runtime = "any"
+host_os = "any"
+primary_os = "alpine"
+supported_oses = ["alpine", "debian", "rocky", "freebsd"]
+style = "tutorial"
+mode = "oneshot"
+difficulty = "tutorial"
+content_class = "evergreen"
+focus = ["frontend", "backend", "logic"]
+unlock_writeup_on_solve = true
+
+[infra]
+hosting = "cloud"
+craft = "ia-generativa"
+lifecycle = "efemero"
+stack_family = "moderna"
+
+[service]
+stack = "python-stdlib"
+runtime = "any"
+command = "python3 app/server.py"
+port = 8100
+stack_family = "moderna"
+
+[target]
+os = "amazonlinux:2023"
+
+[target.constraints]
+families = ["alpine", "debian", "rocky", "freebsd"]
+init = "any"
+min_isa = "x86-64-v1"
+
+[flags]
+dynamic_dir = "/var/lib/polyctf/padaria-qr"
+env_override = "POLYCTF_FLAG_DIR"
+prefix = "POLYCTF"
+
+[[levels]]
+number = 1
+title = "Chave Pública e RLS Aberta"
+category = "access-control"
+port = 8100
+points = 100
+flag_file = "flag1.txt"
+briefing = "A Padaria do Zé colocou no ar um cardápio por QR Code gerado por IA em plataforma PaaS. Siga o roteiro guiado no intro.md para auditar o bundle público e testar o controle de acesso da API de pedidos."
+hints = [
+  "Passo 1: Baixe /config.js (curl -s http://127.0.0.1:8100/config.js) e anote o valor de PUBLIC_ANON_KEY.",
+  "Passo 2: Consulte /rest/v1/orders passando o header X-Api-Key com a chave pública para ver se o RLS bloqueia pedidos administrativos."
+]
+tier = "tutorial"
+learning_goal = "Identificar falhas reais de controle de acesso (Broken Access Control / RLS ausente) em apps PaaS gerados por IA sem revisão."
+atomic_skills = ["bundle-audit", "api-key-reuse", "broken-access-control"]

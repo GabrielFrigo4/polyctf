@@ -1,0 +1,64 @@
+[track]
+id = "fluabridge"
+codename = "FluaBridge"
+version = "1.0"
+mode = "track"
+section = "containers"
+runtime = "jail"
+host_os = "any"
+primary_os = "freebsd"
+supported_oses = ["freebsd"]
+style = "classic"
+difficulty = "medium"
+content_class = "evergreen"
+focus = ["backend", "os"]
+summary = "Auditoria defensiva de uma ponte Lua/flua em FreeBSD Jail avaliando isolamento de ambiente, resolucao de caminhos e carregamento seguro de configuracao."
+unlock_writeup_on_solve = true
+
+[service]
+stack = "lua"
+runtime = "jail"
+command = "python3 app.py"
+port = 8510
+stack_family = "sistema"
+
+[infra]
+hosting = "homelab"
+craft = "artesanal"
+lifecycle = "persistente"
+stack_family = "sistema"
+
+[target.constraints]
+families = ["bsd"]
+init = "non-systemd"
+
+[flags]
+prefix = "FLUABRIDGE"
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Ambiente de Configuracao da Ponte"
+category = "isolation"
+port = 8511
+points = 150
+flag_file = "fluabridge_l1.flag"
+briefing = "Audite o endpoint /api/config da ponte FluaBridge para identificar a chave de contexto exposta pelo carregador de ambiente."
+hints = [
+    "Inspecione o arquivo de configuracao em leaks/bridge.lua.",
+    "Consulte /api/config com o cabecalho de ambiente esperado pelo servico."
+]
+
+[[levels]]
+number = 2
+title = "Canonicalizacao de Caminhos da Jail"
+category = "path-validation"
+port = 8512
+points = 200
+flag_file = "fluabridge_l2.flag"
+briefing = "Verifique a validacao de caminhos do endpoint /api/jail/manifest e identifique como o manifesto de auditoria deve ser consultado."
+hints = [
+    "Confira os diretorios declarados em leaks/jail.conf.",
+    "Envie o parametro jail e o escopo canonico correto."
+]

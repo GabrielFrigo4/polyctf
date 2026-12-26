@@ -1,0 +1,74 @@
+[track]
+id = "debian-systemd"
+codename = "Unit Hardening"
+version = "2.1"
+section = "specialized"
+runtime = "qemu"
+primary_os = "debian"
+style = "specialized"
+summary = "Trilha assinatura do Debian cobrindo sandboxing de unidades systemd, AppArmor e Linux capabilities."
+supported_oses = ["debian"]
+
+mode = "track"
+difficulty = "medium"
+content_class = "evergreen"
+focus = ["os"]
+host_os = "any"
+unlock_writeup_on_solve = true
+
+[infra]
+hosting = "vps"
+craft = "corporativo"
+lifecycle = "persistente"
+stack_family = "sistema"
+
+[service]
+stack = "python-http-stdlib"
+runtime = "native"
+command = "python3 app.py"
+port = 8306
+stack_family = "sistema"
+
+[target.constraints]
+families = ["linux"]
+init = "systemd"
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Hardening de Unidades systemd"
+category = "host"
+port = 8306
+points = 150
+flag_file = "flag1.txt"
+briefing = "Audite a unidade backup.service e o drop-in override em /api/systemd/unit identificando diretivas enfraquecidas e vazamento de Environment."
+hints = ["Compare backup.service com backup.service.d/override.conf."]
+[levels.os_notes]
+debian = "systemd como init principal e ferramenta de confinamento."
+
+[[levels]]
+number = 2
+title = "Perfis AppArmor (Complain vs Enforce)"
+category = "isolation"
+port = 8306
+points = 200
+flag_file = "flag2.txt"
+briefing = "Compare o perfil AppArmor webapp (complain) contra webapp-strict (enforce) em /api/apparmor/check."
+hints = ["Avalie quais caminhos ficam expostos quando o perfil permite regras amplas em modo complain."]
+[levels.os_notes]
+debian = "AppArmor ativo como LSM padrao no Debian."
+
+[[levels]]
+number = 3
+title = "Linux Capabilities & Superficie Minima"
+category = "hardening"
+port = 8306
+points = 250
+flag_file = "flag3.txt"
+briefing = "Revise a mascara de capabilities em /api/caps/audit e submeta apenas a capability minima necessaria para bind em porta privilegiada."
+hints = ["Remova CAP_SYS_ADMIN e CAP_DAC_OVERRIDE mantendo somente CAP_NET_BIND_SERVICE."]
+[levels.os_notes]
+debian = "Integracao de systemd, AppArmor e POSIX capabilities."

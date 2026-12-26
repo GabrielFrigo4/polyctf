@@ -76,7 +76,7 @@ class TestHQOperator(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             eng = PolyCTFEngine(data_dir=Path(tmp))
             with mock.patch.object(hq_operator, "_http_json", side_effect=fake):
-                res = hq_operator.hq_ask(eng, "oneshot-ledgermind", "me ajude POLYCTF{leak}", "debian", 1)
+                res = hq_operator.hq_ask(eng, "ledgermind", "me ajude POLYCTF{leak}", "debian", 1)
         self.assertTrue(res["ok"])
         self.assertNotIn("LEDGER{", res["answer"])
         self.assertNotIn("POLYCTF{", res["answer"])
@@ -95,7 +95,7 @@ class TestHQOperator(unittest.TestCase):
         """Context building only uses engine summary/briefing/dossier/almanac accessors."""
         with tempfile.TemporaryDirectory() as tmp:
             eng = PolyCTFEngine(data_dir=Path(tmp))
-            track = eng.get_track("oneshot-ledgermind")
+            track = eng.get_track("ledgermind")
             writeup = (track.root_dir / "writeup.md").read_text(encoding="utf-8")
             with mock.patch.object(eng, "get_writeup", side_effect=AssertionError("spoiler")):
                 ctx = hq_operator._build_context(eng, track, 1)

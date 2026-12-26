@@ -1,0 +1,63 @@
+[track]
+id = "posix-cgi"
+codename = "POSIX CGI"
+version = "1.0"
+mode = "track"
+section = "vms"
+runtime = "qemu"
+host_os = "any"
+primary_os = "openbsd"
+supported_oses = ["openbsd", "freebsd", "netbsd", "alpine"]
+style = "classic"
+difficulty = "medium"
+content_class = "evergreen"
+focus = ["backend", "binary", "os"]
+summary = "Auditoria defensiva de uma interface CGI em C11 e POSIX sh no OpenBSD avaliando parsing de parametros e isolamento de configuracao."
+unlock_writeup_on_solve = true
+
+[service]
+stack = "c11-cgi"
+runtime = "qemu"
+command = "python3 app.py"
+port = 8530
+stack_family = "legada"
+
+[infra]
+hosting = "vps"
+craft = "artesanal"
+lifecycle = "persistente"
+stack_family = "legada"
+
+[target.constraints]
+families = ["bsd", "linux"]
+init = "non-systemd"
+
+[flags]
+prefix = "POSIXCGI"
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Parsing de Query String CGI"
+category = "input-validation"
+port = 8531
+points = 150
+flag_file = "posix_cgi_l1.flag"
+briefing = "Revise leaks/cgi.conf e consulte o endpoint /cgi-bin/status com o parametro de consulta permitido."
+hints = [
+    "Inspecione leaks/cgi.conf.",
+    "Consulte /cgi-bin/status?mode=audit."
+]
+
+[[levels]]
+number = 2
+title = "Separacao de Configuracao Estatica"
+category = "info-exposure"
+port = 8532
+points = 200
+flag_file = "posix_cgi_l2.flag"
+briefing = "Confirme o identificador de politica em leaks/policy.txt e valide a rota /cgi-bin/policy."
+hints = [
+    "Envie o cabecalho X-CGI-Policy encontrado em leaks/policy.txt."
+]

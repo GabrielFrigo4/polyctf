@@ -1,0 +1,5 @@
+{
+	"bucket": "polyctf-audit-bucket",
+	"key": "readonly-bucket-audit",
+	"object": "audit/policy.json"
+}

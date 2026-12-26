@@ -1,0 +1,3 @@
+# Politica de referencia (sudoers / doas)
+Defaults env_reset
+analyst ALL=(ops) /usr/local/bin/status-check --brief

@@ -1,0 +1,2 @@
+# Tarefa agendada de referencia (0750, caminho absoluto)
+0 * * * * ops /usr/local/libexec/rotate-report.sh

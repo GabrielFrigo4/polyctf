@@ -1,23 +1,157 @@
 # PolyCTF
 
-Plataforma local e declarativa de treinamento ofensivo e defensivo multi-sistema, projetada para executar trilhas progressivas e desafios isolados em máquinas virtuais, containers, jails e zones.
+Plataforma local, offline e declarativa de treinamento ofensivo e defensivo multi-sistema operacional, projetada para executar trilhas progressivas e desafios isolados (`oneshot`) em máquinas virtuais, containers, jails e zones.
 
-## Arquitetura e Catálogo
+## Guia Rápido (1 Comando)
 
-- **Pacotes 100% declarativos:** Trilhas e desafios vivem como pastas abertas em `tracks/<id>/` (com `track.toml`, `intro.md`, `dossier.md`, `almanac.md`, `writeup.md`, `leaks/` e `app/`) e podem ser compartilhados ou importados via `.polyctf.zip` / `.tar.*` sem execução de código no host.
-- **Taxonomia ortogonal `[infra]`:** Cada operação descreve de forma independente onde roda (`vps`, `cloud`, `paas`, `shared`, `homelab`), como foi construída (`ai-vibe`, `ai-assisted`, `handcrafted-dev`, `artisan-sec`, `enterprise-sec`), seu ciclo de vida opcional (`pet`, `cattle`, `drifted`) e sua dificuldade (`sandbox`, `tutorial`, `easy`, `medium`, `hard`).
-- **Catálogo de sistemas por papel:**
-    - **Global (Ataque e Alvo):** Windows Server 2025, Ubuntu 26.04 LTS, Debian 13, Devuan 6 (essencial para Linuxulator e LX-Zones sem systemd), Alpine Linux, Rocky Linux 10, FreeBSD, OpenBSD, NetBSD e illumos (OmniOS).
-    - **Exclusivo AttackBox:** Kali Linux headless.
-    - **Exclusivo Alvo (Cloud Moderna):** Amazon Linux 2023, Oracle Linux, Azure Linux 4.0, Flatcar Container Linux e Talos Linux, além de suporte a `[target.custom_image]` e pinagem de imagem/kernel para CVEs históricos.
-- **Runtimes suportados:** `any`, `vm` (QEMU com KVM/WHPX/HVF/NVMM, bhyve, vmm; sem fallback silencioso para TCG), `container`, `incus`, `lxc`, `podman`, `docker`, `jail`, `jail-linux`, `zone` e `zone-lx`.
+O único requisito obrigatório é **Python 3.11+** (somente biblioteca padrão, zero dependências `pip`).
 
-## Uso Rápido
+### Linux, FreeBSD, OpenBSD, NetBSD, illumos e macOS
 
 ```sh
-make play    # Inicia a interface web local em http://127.0.0.1:8765
-make test    # Executa toda a suíte de testes unitários e de segurança
+./scripts/install.sh
+make play
 ```
+
+Ou diretamente via Python:
+
+```sh
+./scripts/install.sh --check   # modo somente leitura
+./scripts/install.sh --venv    # opcional: cria .venv/ local
+python3 -m polyctf web
+```
+
+### Windows (PowerShell)
+
+```powershell
+.\scripts\install.ps1
+python -m polyctf web
+```
+
+Opções suportadas pelo instalador (`scripts/install.py`):
+
+- `--check` — verifica Python 3.11+, permissões do diretório de dados e ferramentas opcionais sem modificar o disco.
+- `--no-doctor` — pula a execução automática de `python3 -m polyctf doctor`.
+- `--venv` — cria ou reutiliza um ambiente virtual local em `.venv/`.
+
+O instalador detecta automaticamente `cc`/`clang`/`gcc`, `node`, `perl`, `go`, `rustc`, `lua54`, `qemu-system-x86_64`, `bhyve`, `incus` e `podman`, e cria o diretório de dados (`$POLYCTF_HOME`, `$XDG_DATA_HOME/polyctf` ou `~/.local/share/polyctf`) com permissão restrita `0700` em sistemas POSIX.
+
+## Arquitetura Offline & CSP Estrita
+
+A interface web sobe exclusivamente em loopback (`http://127.0.0.1:7331`) com cabeçalho de segurança estrito:
+
+```text
+default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+```
+
+- **Zero CDN e zero telemetria:** nenhum asset, fonte, script ou ícone externo é requisitado.
+- **SVG vetorial local:** capas de trilha (`cover.svg`), diagramas da Academia e ilustrações de interface são renderizados inline/localmente.
+- **Áudio procedural via Web Audio API:** efeitos táteis sintetizados localmente no navegador, sem arquivos MP3/WAV externos.
+- **Mermaid offline:** diagramas arquiteturais e fluxogramas de trilha são renderizados sem depender de serviços externos.
+- **Flags dinâmicas HMAC-SHA256:** geradas a partir de `secret.key` (`0600`) e verificadas em tempo constante.
+
+## Catálogo Oficial dos 19 Sistemas Operacionais
+
+Os sistemas são organizados em três papéis explícitos (`OS_ROLE_CATALOG`):
+
+| Papel                           | Quantidade | Sistemas                                                                                                                                                                                                                                                                                            |
+| ------------------------------- | ---------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Global** (AttackBox e Alvo)   |         13 | Windows Server 2025 (`windows`), Ubuntu 26.04 LTS (`ubuntu`), Debian 13 (`debian`), Devuan 6 (`devuan`), Alpine Linux (`alpine`), Rocky Linux 10 (`rocky`), FreeBSD (`freebsd`), OpenBSD (`openbsd`), NetBSD (`netbsd`), illumos / OmniOS (`omnios`) e 3 perfis globais estendidos do catálogo v1.0 |
+| **AttackBox-only**              |          1 | Kali Linux headless (`kali`)                                                                                                                                                                                                                                                                        |
+| **Target-only** (Cloud Moderna) |          5 | Amazon Linux 2023 (`amazonlinux`), Oracle Linux (`oraclelinux`), Azure Linux 4.0 (`azurelinux`), Flatcar Container Linux (`flatcar`), Talos Linux (`talos`)                                                                                                                                         |
+
+**Runtimes suportados:** `any`, `vm` (QEMU com KVM/WHPX/HVF/NVMM, bhyve, vmm — sem fallback silencioso para TCG), `container`, `incus`, `lxc`, `podman`, `docker`, `jail`, `jail-linux`, `zone` e `zone-lx`.
+
+## Matriz `[target.constraints]` e Detector Nativo de CPU ISA
+
+Cada trilha pode declarar restrições de hardware e sistema em `[target.constraints]` dentro de `track.toml`:
+
+| Campo      | Descrição                                             | Exemplos                                                                                                            |
+| ---------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `families` | Famílias de SO compatíveis com o desafio              | `["linux"]`, `["freebsd", "openbsd", "netbsd"]`, `["illumos"]`, `["windows"]`                                       |
+| `init`     | Sistema de inicialização requerido pelo cenário       | `"systemd"`, `"openrc"`, `"bsdinit"`, `"smf"`, `"any"`                                                              |
+| `min_isa`  | Nível mínimo de conjunto de instruções da CPU do host | `"x86-64-v1"`, `"x86-64-v2"`, `"x86-64-v3"`, `"x86-64-v4"`, `"arm64"`, `"riscv64"`, `"rva20"`, `"rva22"`, `"rva23"` |
+
+O detector nativo de CPU ISA inspeciona as flags do processador no host (Linux `/proc/cpuinfo`, BSD `sysctl`/identd, Windows e macOS) para evitar falhas silenciosas ao subir binários compilados com instruções ausentes no host:
+
+- **x86-64:** `x86-64-v1` (baseline), `x86-64-v2` (SSE4.2/POPCNT), `x86-64-v3` (AVX2/BMI2/FMA), `x86-64-v4` (AVX-512).
+- **ARM:** `arm64` (AArch64).
+- **RISC-V:** `riscv64` e perfis `rva20`, `rva21`, `rva22`, `rva23`.
+
+## Taxonomia Atômica (PT-BR)
+
+Cada trilha descreve sua origem e perfil operacional usando quatro eixos independentes:
+
+| Eixo           | Valores canônicos                                                            | Significado                                                                                       |
+| -------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `hosting`      | `vps`, `cloud`, `paas`, `shared`, `homelab`                                  | Onde o serviço alvo roda (VPS, Nuvem, PaaS, Hospedagem Compartilhada, Laboratório Local)          |
+| `craft`        | `ai-vibe`, `ai-assisted`, `handcrafted-dev`, `artisan-sec`, `enterprise-sec` | Como a base foi construída e endurecida                                                           |
+| `lifecycle`    | `pet`, `cattle`, `drifted`                                                   | Ciclo de vida da infraestrutura (Servidor Persistente, Instância Efêmera, Configuração com Drift) |
+| `stack_family` | Ex.: `c`, `web`, `script`, `systems`, `cloud`, `bsd`, `windows`              | Família tecnológica principal da trilha                                                           |
+
+As dificuldades padronizadas são: `sandbox`, `tutorial`, `easy` (Fácil), `medium` (Médio) e `hard` (Difícil).
+
+## Estrutura de uma Trilha
+
+Trilhas e desafios são pacotes declarativos armazenados em `tracks/<id>/` e também importáveis via `.polyctf.zip` / `.tar.*`:
+
+```text
+tracks/<id>/
+├── track.toml              # Metadados, [service], [target.constraints] e níveis
+├── cover.svg               # Capa vetorial local (zero CDN)
+├── intro.md                # Briefing inicial da operação
+├── dossier.md              # Dossiê pré-invasão (in-universe)
+├── almanac.md              # Almanaque técnico sem spoilers (ou diretório multi-volume)
+├── writeup.md              # Resolução comentada (desbloqueável após solve)
+├── tutorial/
+│   ├── level-1.md          # Passo a passo guiado do nível 1
+│   └── level-2.md          # Passo a passo guiado do nível 2
+├── leaks/                  # Artefatos vazados somente leitura
+└── verify.py               # Verificador automatizado de solubilidade
+```
+
+Campos principais no `track.toml`:
+
+- `[service]`: definição do serviço exposto pelo alvo (protocolo, porta, entrypoint e metadados de execução).
+- `[target.constraints]`: `families`, `init` e `min_isa` para compatibilidade garantida com o host.
+
+## Comandos Principais
+
+| Comando                          | Descrição                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------------ |
+| `python3 -m polyctf doctor`      | Diagnostica hipervisor, acelerador, containers e diretório de dados                  |
+| `python3 -m polyctf web`         | Inicia a Web UI local em `http://127.0.0.1:7331` (foreground)                        |
+| `make play`                      | Sobe a Web UI em segundo plano e abre o navegador                                    |
+| `make status` / `make stop`      | Consulta ou encerra o servidor em segundo plano                                      |
+| `python3 -m polyctf track list`  | Lista todas as trilhas descobertas (suporta `--section`, `--mode`, `--os`, `--json`) |
+| `python3 -m polyctf verify <id>` | Executa o verificador automatizado (`verify.py`) da trilha                           |
+| `make check`                     | Valida sintaxe de scripts POSIX (`sh -n`) e AST Python                               |
+| `make test`                      | Executa toda a suíte de testes unitários e doctests                                  |
+| `make audit`                     | Executa a suíte canônica de auditoria estática                                       |
+| `make ci`                        | Roda o pipeline completo local (`check`, `test`, `audit`, `lint`)                    |
+
+## Troubleshooting
+
+### Linux / FreeBSD / OpenBSD / NetBSD / illumos
+
+- **Permissões do diretório de dados:** se o instalador alertar sobre permissões abertas, ajuste com `chmod 700 ~/.local/share/polyctf` (ou o caminho de `$POLYCTF_HOME`).
+- **Acesso a `/dev/kvm` ou `bhyve`:** no Linux, adicione seu usuário ao grupo `kvm` e reabra a sessão; no FreeBSD, confirme o carregamento do módulo `vmm` (`kldstat | grep vmm`).
+- **Sem acelerador de hardware:** o PolyCTF não faz fallback silencioso para TCG; verifique a virtualização na BIOS/UEFI ou use um perfil de container (`incus`, `jail`, `zone`) quando disponível.
+
+### Windows
+
+- **Python não encontrado:** instale Python 3.11+ via `winget install Python.Python.3.12` e garanta que `py -3` ou `python` esteja no `PATH`.
+- **Execução do script PowerShell bloqueada:** rode pontualmente com `powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1`.
+- **Hipervisor:** habilite o Windows Hypervisor Platform (`WHPX`) e adicione o usuário ao grupo `Hyper-V Administrators` para evitar elevação manual constante.
+
+### Portas Ocupadas e ISA Incompatível
+
+- **Porta `7331` em uso:** verifique se há uma instância ativa com `python3 -m polyctf web --status` ou `make stop`; alternativamente, passe `--port <porta>` (`python3 -m polyctf web --port 8765`).
+- **ISA incompatível (`min_isa`):** trilhas que exigem `x86-64-v3`/`v4` ou `rva22`/`rva23` podem não executar nativamente em CPUs antigas. Consulte o campo `min_isa` da trilha ou `python3 -m polyctf doctor --json` para conferir o nível suportado pelo seu host.
+
+## Evolução & Parking Lot
+
+Ideias fora do backlog imediato — incluindo assistente in-game opcional (Ollama + Gemma local ou Antigravity CLI) e internacionalização (i18n) — estão registradas em [FUTURE.md](FUTURE.md).
 
 ## Referências e Inspiração
 

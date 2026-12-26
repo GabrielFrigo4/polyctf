@@ -1,0 +1,7 @@
+lab.local {
+    reverse_proxy /internal/* 127.0.0.1:8520 {
+        header_up X-Forwarded-Host lab-admin.internal
+    }
+    # metrics_key = caddy-ops-metrics
+    reverse_proxy /api/metrics 127.0.0.1:8520
+}

@@ -1,0 +1,68 @@
+[track]
+id = "network-wireguard-pivot"
+codename = "WireGuard Pivot"
+version = "1.0"
+mode = "track"
+section = "vms"
+runtime = "qemu"
+host_os = "any"
+primary_os = "netbsd"
+supported_oses = ["netbsd", "freebsd", "openbsd", "debian"]
+style = "classic"
+difficulty = "medium"
+content_class = "evergreen"
+focus = ["network", "os"]
+summary = "Auditoria de rede em NetBSD cobrindo configuracao de peers WireGuard, regras de firewall e rotas de transito internas."
+unlock_writeup_on_solve = true
+
+[service]
+stack = "python"
+runtime = "qemu"
+command = "python3 app.py"
+port = 8550
+stack_family = "sistema"
+
+[infra]
+hosting = "vps"
+craft = "artesanal"
+lifecycle = "persistente"
+stack_family = "sistema"
+
+[target.constraints]
+families = ["bsd", "linux"]
+init = "non-systemd"
+
+[flags]
+prefix = "WGPIVOT"
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Revisao de AllowedIPs do Peer"
+category = "network-policy"
+port = 8551
+points = 150
+flag_file = "wg_pivot_l1.flag"
+briefing = "Inspecione leaks/wg0.conf e valide o peer de auditoria na rota /api/tunnel/status."
+hints = ["Confira peer_id em leaks/wg0.conf."]
+
+[[levels]]
+number = 2
+title = "Validacao de Regra de Firewall"
+category = "firewall"
+port = 8552
+points = 150
+flag_file = "wg_pivot_l2.flag"
+briefing = "Consulte leaks/pf.conf e envie a interface de transito esperada para /api/firewall/check."
+hints = ["Use o cabecalho X-Transit-Iface com a interface de leaks/pf.conf."]
+
+[[levels]]
+number = 3
+title = "Rota Interna da Sub-rede"
+category = "routing"
+port = 8553
+points = 200
+flag_file = "wg_pivot_l3.flag"
+briefing = "Valide o prefixo de sub-rede permitido em /api/route/inspect."
+hints = ["Consulte allowed_subnet em leaks/wg0.conf."]

@@ -90,8 +90,15 @@
 					i += 1;
 				}
 				if (i < lines.length) i += 1;
-				const codeEl = el("code", lang ? { "data-lang": lang } : {}, buf.join("\n"));
-				container.appendChild(el("pre", { class: "md-code" }, [codeEl]));
+				const rawCode = buf.join("\n");
+				if (lang.toLowerCase() === "mermaid" && window.PolyMermaid) {
+					container.appendChild(window.PolyMermaid.render(rawCode));
+				} else {
+					const codeEl = el("code", lang ? { "data-lang": lang } : {});
+					if (window.PolyHL) codeEl.appendChild(window.PolyHL.highlight(rawCode, lang));
+					else codeEl.textContent = rawCode;
+					container.appendChild(el("pre", { class: "md-code" }, [codeEl]));
+				}
 				continue;
 			}
 			if (/^(-{3,}|\*{3,})$/.test(trimmed)) {

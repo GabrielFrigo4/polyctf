@@ -48,20 +48,20 @@ class TestEtapa72D(unittest.TestCase):
 
     def test_all_eight_oneshot_challenges_verify(self) -> None:
         expected = {
-            "oneshot-badgeforge",
-            "oneshot-cookiejar",
-            "oneshot-daemonwatch",
-            "oneshot-elfaudit",
-            "oneshot-kernellock",
-            "oneshot-ledgermind",
-            "oneshot-proxyrelay",
-            "oneshot-vaultscope",
+            "badgeforge",
+            "cookiejar",
+            "daemonwatch",
+            "elfaudit",
+            "kernellock",
+            "ledgermind",
+            "proxyrelay",
+            "vaultscope",
         }
         code, data = self._get_json("/api/tracks?mode=oneshot")
         self.assertEqual(code, 200)
         ids = {t["id"] for t in data["tracks"]}
         self.assertTrue(expected.issubset(ids), f"Missing oneshots: {expected - ids}")
-        for tid in ("oneshot-cookiejar", "oneshot-proxyrelay", "oneshot-elfaudit"):
+        for tid in ("cookiejar", "proxyrelay", "elfaudit"):
             res = self.engine.verify_track(tid, builtin_only=True)
             self.assertTrue(res["passed"], f"Verifier failed for {tid}: {res}")
 

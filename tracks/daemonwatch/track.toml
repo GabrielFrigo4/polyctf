@@ -1,0 +1,52 @@
+[track]
+id = "daemonwatch"
+codename = "DaemonWatch: Auditoria de Serviços Unix"
+summary = "Inspecione unidades de serviço, permissões de arquivos e caminhos de configuração de um painel de telemetria Unix."
+version = "1.0"
+mode = "oneshot"
+difficulty = "medium"
+content_class = "evergreen"
+focus = ["os"]
+section = "containers"
+runtime = "incus"
+host_os = "any"
+primary_os = "debian"
+supported_oses = ["debian", "alpine", "freebsd"]
+style = "narrative"
+unlock_writeup_on_solve = true
+
+[infra]
+hosting = "vps"
+craft = "artesanal"
+lifecycle = "com-drift"
+stack_family = "sistema"
+
+[service]
+stack = "python-stdlib"
+runtime = "incus"
+command = "python3 app.py"
+port = 8094
+stack_family = "sistema"
+
+[target.constraints]
+families = ["debian", "alpine", "freebsd"]
+init = "any"
+min_isa = "x86-64-v1"
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+prefix = "WATCH"
+
+[[levels]]
+number = 1
+title = "Unidade Superprivilegiada"
+category = "os-services"
+port = 8094
+points = 350
+flag_file = "audit_receipt.txt"
+tier = "foundation"
+module = "service-hardening"
+ephemeral_containers = true
+learning_goal = "Diagnosticar configurações permissivas em serviços de inicialização (systemd, rc.d, OpenRC e SMF) e arquivos de configuração."
+briefing = "Inspecione unidades de serviço, permissões de arquivos e caminhos de configuração de um painel de telemetria Unix."

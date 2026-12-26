@@ -1,0 +1,17 @@
+PolyCTF OS Vector Icons - Attribution & License Notice
+======================================================
+
+All 19 minimalist geometric SVG emblems in this directory were authored
+locally for offline CSP-safe use inside PolyCTF (zero external fetches,
+zero scripts, pure geometric SVG primitives).
+
+Visual inspiration: official brand color palettes and iconic silhouettes
+of each operating system / Linux distribution. Trademarks remain the
+property of their respective owners and are used solely for educational
+identification inside the local PolyCTF lab interface.
+
+Icon set license: MIT License (local geometric redraws).
+Icons included (19):
+- windows, ubuntu, debian, devuan, alpine, rocky, almalinux, arch, artix
+- freebsd, openbsd, netbsd, omnios, kali, amazonlinux, oraclelinux
+- azurelinux, flatcar, talos

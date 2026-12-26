@@ -8,6 +8,7 @@
 		<link rel="stylesheet" href="/screens.css" />
 		<link rel="stylesheet" href="/academy.css" />
 		<link rel="stylesheet" href="/md.css" />
+		<link rel="stylesheet" href="/binder.css" />
 	</head>
 	<body>
 		<header id="topbar" class="topbar">
@@ -17,6 +18,24 @@
 				<span id="topbar-addr" class="badge">127.0.0.1</span>
 			</a>
 			<div class="topbar-actions">
+				<button
+					id="sfx-toggle"
+					type="button"
+					class="btn btn-ghost"
+					aria-label="Alternar efeitos sonoros"
+					title="Ligar/mutar efeitos sonoros (SFX)"
+				>
+					SFX
+				</button>
+				<button
+					id="ambient-toggle"
+					type="button"
+					class="btn btn-ghost"
+					aria-label="Alternar áudio ambiente"
+					title="Ligar/mutar áudio ambiente"
+				>
+					Ambiente
+				</button>
 				<button id="attackbox-toggle" type="button" class="btn" hidden>
 					AttackBox
 				</button>
@@ -73,8 +92,16 @@
 
 		<main id="screen-root" class="screen-root"></main>
 
+		<script src="/api_dom.js" defer></script>
 		<script src="/api.js" defer></script>
+		<script src="/os_icons.js" defer></script>
+		<script src="/ui_icons.js" defer></script>
+		<script src="/sfx.js" defer></script>
+		<script src="/ambient.js" defer></script>
+		<script src="/md_hl.js" defer></script>
+		<script src="/md_mermaid.js" defer></script>
 		<script src="/md_render.js" defer></script>
+		<script src="/store_progress.js" defer></script>
 		<script src="/store.js" defer></script>
 		<script src="/router.js" defer></script>
 		<script src="/attackbox.js" defer></script>
@@ -84,9 +111,11 @@
 		<script src="/academy_data_m1.js" defer></script>
 		<script src="/academy_data_m2.js" defer></script>
 		<script src="/academy_data_m3.js" defer></script>
+		<script src="/academy_data_m4_eco.js" defer></script>
 		<script src="/academy_data_m4.js" defer></script>
 		<script src="/academy_data_m5.js" defer></script>
 		<script src="/academy_svg.js" defer></script>
+		<script src="/academy_helpers.js" defer></script>
 		<script src="/academy.js" defer></script>
 		<script src="/prologue_vfs.js" defer></script>
 		<script src="/prologue_shell.js" defer></script>
@@ -96,10 +125,16 @@
 		<script src="/prologue_fsm.js" defer></script>
 		<script src="/prologue.js" defer></script>
 		<script src="/ui_menu.js" defer></script>
+		<script src="/ui_select_data.js" defer></script>
 		<script src="/ui_select.js" defer></script>
 		<script src="/ui_lobby.js" defer></script>
+		<script src="/ui_ops_dossier.js" defer></script>
+		<script src="/ui_ops_tabs.js" defer></script>
 		<script src="/ui_ops_intel.js" defer></script>
+		<script src="/ui_almanac_tabs.js" defer></script>
 		<script src="/ui_almanac.js" defer></script>
+		<script src="/ui_options_doctor.js" defer></script>
+		<script src="/ui_options_import.js" defer></script>
 		<script src="/ui_options.js" defer></script>
 		<script src="/ui_ops_hq.js" defer></script>
 		<script src="/ui_ops.js" defer></script>

@@ -1,131 +1,48 @@
 (() => {
 	"use strict";
 
-	const { el, box, button, bindRovingKeys } = window.PolyAPI;
+	const { el, box, button, apiGet, bindRovingKeys } = window.PolyAPI;
 	const { navigate } = window.PolyRouter;
+	const {
+		TITLES,
+		DIFF_LABELS,
+		HOST_LABELS,
+		CRAFT_LABELS,
+		LIFE_LABELS,
+		FOCUS_LABELS,
+		badge,
+		osIconEl,
+		compareTracks,
+		buildLegend,
+	} = window.PolySelectData;
 
-	const TITLES = { campaign: "Trilhas", oneshot: "Desafios" };
-	const DIFF_ORDER = { sandbox: 0, tutorial: 1, easy: 2, medium: 3, hard: 4 };
-	const DIFF_LABELS = {
-		sandbox: "Sandbox",
-		tutorial: "Tutorial",
-		easy: "Fácil",
-		medium: "Médio",
-		hard: "Difícil",
-	};
-	const HOST_LABELS = {
-		vps: "VPS",
-		cloud: "Nuvem",
-		paas: "PaaS",
-		shared: "Hospedagem Compartilhada",
-		homelab: "Laboratório Local",
-	};
-	const CRAFT_LABELS = {
-		"ai-vibe": "Prototipado por IA",
-		"ai-assisted": "Assistido por IA",
-		"handcrafted-dev": "Código Manual",
-		"artisan-sec": "Endurecido Manualmente",
-		"enterprise-sec": "Padrão Corporativo",
-	};
-	const LIFE_LABELS = {
-		pet: "Servidor Persistente",
-		cattle: "Instância Efêmera",
-		drifted: "Configuração com Drift",
-	};
-	const FOCUS_LABELS = {
-		frontend: "Frontend",
-		backend: "Backend",
-		logic: "Lógica",
-		os: "Sistema Operacional",
-		binary: "Binário",
-		fullstack: "Full-Stack",
-	};
-
-	function badge(text, cls) {
-		return el("span", { class: `pill ${cls || ""}`.trim() }, text);
+	function isaBadge(track, doctor) {
+		const req = track.isa || track.arch;
+		const hostArch = doctor && (doctor.arch || doctor.machine);
+		if (!req && !hostArch) return null;
+		if (req && hostArch && String(req).toLowerCase() !== String(hostArch).toLowerCase()) {
+			return badge(`Emulação ISA: ${req} (host: ${hostArch})`, "pill-warn");
+		}
+		if (req) return badge(`ISA: ${req}`, "pill-ok");
+		return null;
 	}
 
-	function compareTracks(a, b) {
-		const da = Object.prototype.hasOwnProperty.call(DIFF_ORDER, a.difficulty)
-			? DIFF_ORDER[a.difficulty]
-			: 99;
-		const db = Object.prototype.hasOwnProperty.call(DIFF_ORDER, b.difficulty)
-			? DIFF_ORDER[b.difficulty]
-			: 99;
-		if (da !== db) return da - db;
-		return String(a.codename || a.id || "").localeCompare(
-			String(b.codename || b.id || ""),
-			"pt-BR",
-		);
-	}
-
-	function buildLegend() {
-		const rows = [
-			[
-				"Dificuldade",
-				"Sandbox / Tutorial / Fácil / Médio / Difícil",
-				"tag-diff tag-diff-sandbox",
-				"Única",
-				"Nível geral de complexidade e escopo da missão (Sandbox aparece sempre primeiro).",
-			],
-			[
-				"Camada / Foco",
-				"Frontend, Backend, Lógica, Sistema Operacional, Binário, Full-Stack",
-				"tag-focus",
-				"Múltipla",
-				"Superfície principal de ataque ou disciplina treinada.",
-			],
-			[
-				"Perfil do Ambiente",
-				"VPS, Nuvem, PaaS, Código Manual, Servidor Persistente, Drift...",
-				"tag-env",
-				"Múltipla",
-				"Modelo de hospedagem, estilo de construção e ciclo de vida do alvo.",
-			],
-			[
-				"Recursos Disponíveis",
-				"Dossiê, Almanaque, Verificador Automático",
-				"tag-res",
-				"Múltipla",
-				"Materiais de apoio integrados e validação automática de bandeira.",
-			],
-		];
-		const tbody = el("tbody");
-		rows.forEach(([family, sample, cls, card, desc]) => {
-			tbody.append(
-				el("tr", null, [
-					el("td", null, el("strong", null, family)),
-					el("td", null, badge(sample.split(",")[0].split("/")[0].trim(), cls)),
-					el("td", null, card),
-					el("td", null, desc),
-				]),
-			);
-		});
-		return el("details", { class: "card tag-legend" }, [
-			el("summary", null, "Legenda das tags"),
-			box(
-				"div",
-				{ class: "table-wrap" },
-				el("table", { class: "matrix" }, [
-					el(
-						"thead",
-						null,
-						el("tr", null, [
-							el("th", null, "Família"),
-							el("th", null, "Cor"),
-							el("th", null, "Cardinalidade"),
-							el("th", null, "Significado"),
-						]),
-					),
-					tbody,
-				]),
-			),
-		]);
-	}
-
-	function trackCard(track, kind) {
+	function trackCard(track, kind, doctor) {
 		const prog = window.PolyStore.progress(track);
 		const pct = prog.total ? Math.round((prog.done / prog.total) * 100) : 0;
+		const coverImg = el("img", {
+			src: `/api/tracks/${encodeURIComponent(track.id)}/cover.svg`,
+			alt: "",
+			class: "track-cover-thumb",
+			loading: "lazy",
+		});
+		coverImg.addEventListener("error", () => {
+			coverImg.hidden = true;
+		});
+		const osRow = box("div", { class: "os-icon-row" });
+		(track.supported_oses || []).slice(0, 6).forEach((osId) => {
+			osRow.append(osIconEl(osId));
+		});
 		const badges = box("div", { class: "badge-row" });
 		if (track.difficulty && DIFF_LABELS[track.difficulty]) {
 			badges.append(
@@ -142,6 +59,8 @@
 			badges.append(badge(CRAFT_LABELS[infra.craft], "tag-env"));
 		if (infra.lifecycle && LIFE_LABELS[infra.lifecycle])
 			badges.append(badge(LIFE_LABELS[infra.lifecycle], "tag-env"));
+		const isa = isaBadge(track, doctor);
+		if (isa) badges.append(isa);
 		if (track.has_dossier) badges.append(badge("Dossiê", "tag-res"));
 		if (track.has_almanac) badges.append(badge("Almanaque", "tag-res"));
 		if (track.has_verifier) badges.append(badge("Verificador Automático", "tag-res"));
@@ -154,13 +73,17 @@
 		const open = button(
 			"Abrir Lobby",
 			"btn-primary",
-			() => navigate(`#lobby/${track.id}`),
+			() => {
+				window.PolyStore.playSfx("folderOpen");
+				navigate(`#lobby/${track.id}`);
+			},
 			{ "aria-label": `Abrir lobby de ${track.codename}` },
 		);
 		return box(
 			"article",
 			{ class: "card track-card", "data-kind": kind },
-			el("h2", null, track.codename),
+			coverImg,
+			box("div", { class: "row-between wrap" }, el("h2", null, track.codename), osRow),
 			el(
 				"p",
 				{ class: "muted" },
@@ -180,8 +103,9 @@
 	async function renderSelect(container, params) {
 		const kind = params.kind === "oneshot" ? "oneshot" : "campaign";
 		const store = window.PolyStore;
-		const [rawTracks] = await Promise.all([
+		const [rawTracks, doctor] = await Promise.all([
 			store.loadTracks(kind),
+			apiGet("/api/doctor").catch(() => null),
 			store.refreshRuntime().catch(() => null),
 		]);
 		const tracks = rawTracks.slice().sort(compareTracks);
@@ -191,13 +115,14 @@
 			role: "group",
 			"aria-label": "Filtros de dificuldade",
 		});
+		const countEl = el("span", { class: "pill" }, "");
 		const grid = el("div", { class: "grid" });
 
 		const drawGrid = () => {
-			const visible = tracks.filter((t) => {
-				if (state.diff !== "all" && t.difficulty !== state.diff) return false;
-				return true;
-			});
+			const visible = tracks.filter((t) =>
+				state.diff === "all" ? true : t.difficulty === state.diff,
+			);
+			countEl.textContent = `${visible.length} operação(ões)`;
 			grid.replaceChildren();
 			if (!visible.length) {
 				grid.append(
@@ -205,27 +130,27 @@
 				);
 				return;
 			}
-			visible.forEach((t) => grid.append(trackCard(t, kind)));
+			visible.forEach((t) => grid.append(trackCard(t, kind, doctor)));
 			bindRovingKeys(grid, ".btn-primary", "horizontal");
 		};
 
 		const drawFilters = () => {
 			filters.replaceChildren();
-			const diffs = [
+			[
 				["all", "Todos"],
 				["sandbox", "Sandbox"],
 				["tutorial", "Tutorial"],
 				["easy", "Fácil"],
 				["medium", "Médio"],
 				["hard", "Difícil"],
-			];
-			diffs.forEach(([key, lbl]) => {
+			].forEach(([key, lbl]) => {
 				const cls = state.diff === key ? "pill active" : "pill";
 				filters.append(
 					button(
 						lbl,
 						cls,
 						() => {
+							window.PolyStore.playSfx("click");
 							state.diff = key;
 							drawFilters();
 							drawGrid();
@@ -246,6 +171,7 @@
 					{ class: "screen-head" },
 					button("← Menu", "btn-ghost", () => navigate("#menu")),
 					el("h1", null, TITLES[kind]),
+					countEl,
 				),
 				filters,
 				buildLegend(),

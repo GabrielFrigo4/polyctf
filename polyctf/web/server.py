@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import tempfile
 import threading
@@ -44,8 +46,17 @@ STATIC_FILES = frozenset(
         "screens.css",
         "academy.css",
         "md.css",
+        "binder.css",
+        "api_dom.js",
         "api.js",
+        "os_icons.js",
+        "ui_icons.js",
+        "sfx.js",
+        "ambient.js",
+        "md_hl.js",
+        "md_mermaid.js",
         "md_render.js",
+        "store_progress.js",
         "store.js",
         "router.js",
         "attackbox.js",
@@ -55,9 +66,11 @@ STATIC_FILES = frozenset(
         "academy_data_m1.js",
         "academy_data_m2.js",
         "academy_data_m3.js",
+        "academy_data_m4_eco.js",
         "academy_data_m4.js",
         "academy_data_m5.js",
         "academy_svg.js",
+        "academy_helpers.js",
         "academy.js",
         "prologue_vfs.js",
         "prologue_shell.js",
@@ -67,16 +80,23 @@ STATIC_FILES = frozenset(
         "prologue_fsm.js",
         "prologue.js",
         "ui_menu.js",
+        "ui_select_data.js",
         "ui_select.js",
         "ui_lobby.js",
+        "ui_almanac_tabs.js",
         "ui_almanac.js",
+        "ui_options_doctor.js",
+        "ui_options_import.js",
         "ui_options.js",
+        "ui_ops_dossier.js",
+        "ui_ops_tabs.js",
         "ui_ops_intel.js",
         "ui_ops_hq.js",
         "ui_ops.js",
         "app.js",
     }
 )
+SAFE_OS_ID_RE = re.compile(r"^[a-z0-9_-]+$")
 MAX_BODY_BYTES = 65536
 MAX_UPLOAD_BODY_BYTES = 16 * 1024 * 1024
 CONTENT_TYPES = {
@@ -326,6 +346,26 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         if path.startswith("/") and path.lstrip("/") in STATIC_FILES:
             self._send_static(path.lstrip("/"))
             return
+        if path.startswith("/os_icons/") and path.endswith(".svg"):
+            os_id = path[len("/os_icons/") : -len(".svg")]
+            if not SAFE_OS_ID_RE.match(os_id):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid os_id"})
+                return
+            icons_dir = (STATIC_DIR / "os_icons").resolve()
+            target = (icons_dir / f"{os_id}.svg").resolve()
+            if not target.is_relative_to(icons_dir) or not target.is_file():
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Icon not found"})
+                return
+            data = target.read_bytes()
+            self.send_response(int(HTTPStatus.OK))
+            self._send_security_headers()
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            if not getattr(self, "_head_only", False):
+                self.wfile.write(data)
+            return
         try:
             if path.startswith("/api/academy/article/"):
                 art_id = path[len("/api/academy/article/"):].strip("/")
@@ -438,6 +478,42 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                     trk = self.server.engine.get_track(tid)
                     self._send_json(HTTPStatus.OK, {"track_id": trk.track_id, "content": read_track_intro(trk)})
                     return
+                if tail.endswith("/cover.svg"):
+                    tid = tail[: -len("/cover.svg")].strip("/")
+                    trk = self.server.engine.get_track(tid)
+                    cover_path = (trk.root_dir / "cover.svg").resolve()
+                    if not cover_path.is_relative_to(trk.root_dir.resolve()) or not cover_path.is_file():
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Cover not found"})
+                        return
+                    data = cover_path.read_bytes()
+                    self.send_response(int(HTTPStatus.OK))
+                    self._send_security_headers()
+                    self.send_header("Content-Type", "image/svg+xml")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    if not getattr(self, "_head_only", False):
+                        self.wfile.write(data)
+                    return
+                tut_parts = [p for p in tail.split("/") if p]
+                if len(tut_parts) == 3 and tut_parts[1] == "tutorial":
+                    trk = self.server.engine.get_track(tut_parts[0])
+                    lvl = int(tut_parts[2])
+                    if lvl < 1:
+                        raise ValueError("Invalid tutorial level")
+                    tut_path = (trk.root_dir / "tutorial" / f"level-{lvl}.md").resolve()
+                    if not tut_path.is_relative_to(trk.root_dir.resolve()) or not tut_path.is_file():
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Tutorial level-{lvl}.md not found"})
+                        return
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "track_id": trk.track_id,
+                            "level": lvl,
+                            "content": tut_path.read_text(encoding="utf-8"),
+                        },
+                    )
+                    return
                 self._send_json(HTTPStatus.OK, self.server.engine.get_track(tail).to_dict())
                 return
             if path.startswith("/api/compare/"):
@@ -460,11 +536,27 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                 if len(parts) != 2:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Expected /api/leaks/<track>/<file>"})
                     return
-                fname, blob = self.server.engine.get_leak_file(parts[0], parts[1])
+                track_id, req_file = parts[0], parts[1]
+                fname, blob = self.server.engine.get_leak_file(track_id, req_file)
+                digest = hashlib.sha256(blob).hexdigest()
+                fmt = (query.get("format", [""])[0] or "").strip().lower()
+                if fmt == "json":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "filename": fname,
+                            "sha256": digest,
+                            "size": len(blob),
+                            "content": blob.decode("utf-8", errors="replace"),
+                            "download_url": f"/api/leaks/{track_id}/{fname}",
+                        },
+                    )
+                    return
                 self.send_response(int(HTTPStatus.OK))
                 self._send_security_headers()
                 self.send_header("Content-Type", "application/octet-stream")
                 self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                self.send_header("X-PolyCTF-SHA256", digest)
                 self.send_header("Content-Length", str(len(blob)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()

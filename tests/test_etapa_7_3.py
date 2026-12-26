@@ -36,41 +36,42 @@ class Etapa73TaxonomyAndPacksTests(unittest.TestCase):
             self.assertIn(rt, RUNTIME_TAXONOMY)
         self.assertEqual(set(DIFFICULTY_LABELS.keys()), {"sandbox", "tutorial", "easy", "medium", "hard"})
         self.assertEqual(CONTENT_CLASSES, ("evergreen", "classico", "historico"))
-        self.assertIn("paas", INFRA_TAXONOMY["hosting"])
-        self.assertIn("ai-vibe", INFRA_TAXONOMY["craft"])
-        self.assertIn("cattle", INFRA_TAXONOMY["lifecycle"])
+        self.assertIn("cloud", INFRA_TAXONOMY["hosting"])
+        self.assertIn("ia-generativa", INFRA_TAXONOMY["craft"])
+        self.assertIn("efemero", INFRA_TAXONOMY["lifecycle"])
+        self.assertIn("stack_family", INFRA_TAXONOMY)
 
     def test_starter_packs_discovered_with_infra_and_intro(self) -> None:
         tracks = discover_tracks()
-        self.assertIn("sandbox-trilha", tracks)
-        self.assertIn("oneshot-sandbox", tracks)
-        self.assertIn("oneshot-padaria-qr", tracks)
-        padaria = tracks["oneshot-padaria-qr"]
+        self.assertIn("sandbox-operacional", tracks)
+        self.assertIn("sandbox-express", tracks)
+        self.assertIn("padaria-qr", tracks)
+        padaria = tracks["padaria-qr"]
         self.assertEqual(padaria.difficulty, "tutorial")
-        self.assertEqual(padaria.hosting, "paas")
-        self.assertEqual(padaria.craft, "ai-vibe")
-        self.assertEqual(padaria.lifecycle, "cattle")
+        self.assertEqual(padaria.hosting, "cloud")
+        self.assertEqual(padaria.craft, "ia-generativa")
+        self.assertEqual(padaria.lifecycle, "efemero")
         self.assertEqual(padaria.target_os, "amazonlinux:2023")
         self.assertIn("Padaria do Zé", read_track_intro(padaria))
 
     def test_safe_declarative_importer_zip_tar_and_rejects_traversal(self) -> None:
-        src_folder = discover_tracks()["oneshot-sandbox"].root_dir
+        src_folder = discover_tracks()["sandbox-express"].root_dir
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            pkg_zip = tmp_path / "oneshot-sandbox.polyctf.zip"
+            pkg_zip = tmp_path / "sandbox-express.polyctf.zip"
             with zipfile.ZipFile(pkg_zip, "w") as zf:
                 for name in ("track.toml", "intro.md", "dossier.md", "almanac.md", "writeup.md"):
-                    zf.write(src_folder / name, f"oneshot-sandbox/{name}")
+                    zf.write(src_folder / name, f"sandbox-express/{name}")
             spec = import_declarative_package(pkg_zip, tmp_path / "dest_zip")
-            self.assertEqual(spec.track_id, "oneshot-sandbox")
+            self.assertEqual(spec.track_id, "sandbox-express")
             self.assertEqual(spec.difficulty, "sandbox")
 
-            pkg_tar = tmp_path / "oneshot-sandbox.tar.gz"
+            pkg_tar = tmp_path / "sandbox-express.tar.gz"
             with tarfile.open(pkg_tar, "w:gz") as tf:
                 for name in ("track.toml", "intro.md"):
-                    tf.add(src_folder / name, arcname=f"oneshot-sandbox/{name}")
+                    tf.add(src_folder / name, arcname=f"sandbox-express/{name}")
             spec2 = import_declarative_package(pkg_tar, tmp_path / "dest_tar")
-            self.assertEqual(spec2.track_id, "oneshot-sandbox")
+            self.assertEqual(spec2.track_id, "sandbox-express")
 
             bad_zip = tmp_path / "evil.polyctf.zip"
             with zipfile.ZipFile(bad_zip, "w") as zf:
@@ -96,7 +97,7 @@ class Etapa73TaxonomyAndPacksTests(unittest.TestCase):
                 tax = json.loads(urllib.request.urlopen(f"{base}/api/taxonomy", timeout=2).read())
                 self.assertIn("azurelinux", tax["os_roles"]["target_only"])
                 self.assertIn("jail-linux", tax["runtimes"])
-                intro = json.loads(urllib.request.urlopen(f"{base}/api/tracks/sandbox-trilha/intro", timeout=2).read())
+                intro = json.loads(urllib.request.urlopen(f"{base}/api/tracks/sandbox-operacional/intro", timeout=2).read())
                 self.assertIn("Trilha Sandbox", intro["content"])
             finally:
                 srv.shutdown()

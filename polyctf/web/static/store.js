@@ -2,6 +2,7 @@
 	"use strict";
 
 	const { apiGet } = window.PolyAPI;
+	const prog = window.PolyProgress || {};
 	const LAST_OP_KEY = "polyctf-last-op";
 	const THEME_KEY = "polyctf-theme";
 
@@ -46,7 +47,7 @@
 		);
 	}
 
-	/** Progress as solved/total (track level x supported OS pairs counted per distinct level). */
+	/** Progress as solved/total (counted per distinct level). */
 	function progress(track) {
 		const levels = (track.levels || []).map((l) => l.number);
 		const solved = levels.filter((n) =>
@@ -145,5 +146,12 @@
 		get,
 		loadLastOp,
 		refreshTracks,
+		playSfx: (name) => (prog.playSfx ? prog.playSfx(name) : undefined),
+		getProfile: () => (prog.getProfile ? prog.getProfile(cache.runtime) : null),
+		getChecklist: (id) => (prog.getChecklist ? prog.getChecklist(id) : {}),
+		setChecklistItem: (id, k, v) =>
+			prog.setChecklistItem ? prog.setChecklistItem(id, k, v) : {},
+		getFieldNotes: (id) => (prog.getFieldNotes ? prog.getFieldNotes(id) : ""),
+		setFieldNotes: (id, txt) => (prog.setFieldNotes ? prog.setFieldNotes(id, txt) : undefined),
 	};
 })();

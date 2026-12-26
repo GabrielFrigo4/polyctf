@@ -1,0 +1,48 @@
+[track]
+id = "elfaudit"
+codename = "ElfAudit"
+title = "ElfAudit: Perfil de Hardening ELF & Seccomp"
+summary = "Auditoria de release-gate para binários ELF exigindo mitigações de memória (PIE, NX, Canary, Full RELRO)."
+version = "1.0"
+mode = "oneshot"
+section = "containers"
+runtime = "incus"
+host_os = "any"
+primary_os = "debian"
+supported_oses = ["debian", "alpine", "freebsd"]
+style = "narrative"
+difficulty = "hard"
+content_class = "evergreen"
+focus = ["binary", "os"]
+unlock_writeup_on_solve = true
+
+[service]
+stack = "python"
+runtime = "container"
+command = "python3 app.py"
+port = 8098
+stack_family = "nativo"
+
+[infra]
+hosting = "homelab"
+craft = "artesanal"
+lifecycle = "persistente"
+stack_family = "nativo"
+
+[target.constraints]
+families = ["linux", "bsd"]
+init = "any"
+
+[flags]
+prefix = "ELFAUD"
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+name = "Conjunção de Hardening ELF"
+category = "binary-audit"
+port = 8098
+points = 475
+flag_file = "elfaudit_l1.flag"
+tier = "foundation"

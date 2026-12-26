@@ -1,0 +1,73 @@
+[track]
+id = "netbsd-pax"
+codename = "Portable Shield"
+version = "2.1"
+section = "specialized"
+runtime = "qemu"
+primary_os = "netbsd"
+style = "specialized"
+summary = "Trilha assinatura do NetBSD cobrindo PaX MPROTECT/ASLR/Segvguard, Veriexec, npf e conceitos de rump kernel."
+supported_oses = ["netbsd"]
+
+mode = "track"
+difficulty = "hard"
+content_class = "evergreen"
+focus = ["os", "binary"]
+host_os = "any"
+unlock_writeup_on_solve = true
+
+[infra]
+hosting = "homelab"
+craft = "artesanal"
+lifecycle = "persistente"
+stack_family = "sistema"
+
+[service]
+stack = "python-http-stdlib"
+runtime = "native"
+command = "python3 app.py"
+port = 8303
+stack_family = "sistema"
+
+[target.constraints]
+init = "non-systemd"
+
+[flags]
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+title = "Controles PaX (MPROTECT, ASLR, Segvguard)"
+category = "binary"
+port = 8303
+points = 150
+flag_file = "flag1.txt"
+briefing = "Avalie flags PaX em /api/pax/eval garantindo MPROTECT, ASLR e Segvguard ativos com mapeamento rx."
+hints = ["Submeta flags=+M+A+G e op=rx (nao rwx)."]
+[levels.os_notes]
+netbsd = "PaX integrado ao kernel NetBSD."
+
+[[levels]]
+number = 2
+title = "Integridade com Veriexec"
+category = "host"
+port = 8303
+points = 200
+flag_file = "flag2.txt"
+briefing = "Consulte /api/veriexec/check e identifique qual binario apresenta divergencia de assinatura."
+hints = ["Compare /usr/local/bin/sensor e /usr/local/bin/helper."]
+[levels.os_notes]
+netbsd = "Veriexec garante integridade de arquivos em tempo de execucao."
+
+[[levels]]
+number = 3
+title = "Filtragem com npf & Arquitetura rump"
+category = "network"
+port = 8303
+points = 250
+flag_file = "flag3.txt"
+briefing = "Valide o grupo rump-audit em /api/npf/validate confirmando a porta permitida em modo rump."
+hints = ["Teste group=rump-audit&port=8303&mode=rump."]
+[levels.os_notes]
+netbsd = "Firewall declarativo npf e drivers/servicos em espaco de usuario via rump."

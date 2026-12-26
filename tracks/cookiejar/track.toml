@@ -1,0 +1,48 @@
+[track]
+id = "cookiejar"
+codename = "CookieJar"
+title = "CookieJar: Sessão Assinada no Cliente"
+summary = "Auditoria de sessão web onde atributos de permissão são validados em um serviço local."
+version = "1.0"
+mode = "oneshot"
+section = "containers"
+runtime = "incus"
+host_os = "any"
+primary_os = "debian"
+supported_oses = ["debian", "alpine", "freebsd"]
+style = "narrative"
+difficulty = "easy"
+content_class = "evergreen"
+focus = ["frontend", "logic"]
+unlock_writeup_on_solve = true
+
+[service]
+stack = "python"
+runtime = "container"
+command = "python3 app.py"
+port = 8096
+stack_family = "classica"
+
+[infra]
+hosting = "cloud"
+craft = "ia-generativa"
+lifecycle = "efemero"
+stack_family = "classica"
+
+[target.constraints]
+families = ["linux", "bsd"]
+init = "any"
+
+[flags]
+prefix = "COOKIE"
+dynamic_dir = "/var/lib/polyctf"
+env_override = "POLYCTF_FLAG_DIR"
+
+[[levels]]
+number = 1
+name = "Integridade de Sessão"
+category = "web-session"
+port = 8096
+points = 200
+flag_file = "cookiejar_l1.flag"
+tier = "foundation"
