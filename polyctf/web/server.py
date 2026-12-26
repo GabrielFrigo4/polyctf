@@ -228,6 +228,18 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         if not getattr(self, "_head_only", False):
             self.wfile.write(data)
 
+    def _drain_body(self) -> None:
+        """Drain bounded request payload before early HTTP rejections to prevent TCP RST on Windows."""
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            return
+        if length > 0:
+            try:
+                self.rfile.read(min(length, MAX_BODY_BYTES))
+            except OSError:
+                pass
+
     def _read_json_body(self, max_bytes: int = MAX_BODY_BYTES) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length") or "0")
         if length < 0 or length > max_bytes:
@@ -590,6 +602,7 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         """Handle CSRF-protected VM/container lifecycle, smoke test, shutdown, and flag mutations."""
         if not self._check_host() or not self._check_csrf():
+            self._drain_body()
             return
         path = urlparse(self.path).path
         try:
@@ -654,6 +667,7 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, {"ok": True, "track": spec.to_dict()})
                 return
             if path == "/api/shutdown":
+                self._drain_body()
                 if not self._check_shutdown_token():
                     return
                 self._send_json(HTTPStatus.OK, {"ok": True, "status": "shutting_down"})
