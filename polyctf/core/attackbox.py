@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from polyctf.core.catalog import ATTACKBOX_TIERS, CONTAINER_PROFILES, VM_OS_IDS, normalize_os_id
+from polyctf.core.cloudinit import build_ssh_bootstrap_script
 from polyctf.core.hypervisor import default_vm_runtime
 from polyctf.core.security import PolyCTFSecurityError, validate_identifier, validate_port
 
@@ -24,26 +25,41 @@ class AttackBoxSpec:
     target_ip: str = "10.77.0.10"
 
 
-def render_attackbox_userdata(os_id: str, arena_ip: str = "10.77.0.2/24") -> str:
+def render_attackbox_userdata(
+    os_id: str,
+    arena_ip: str = "10.77.0.2/24",
+    ssh_authorized_keys: list[str] | None = None,
+    install_packages: bool = True,
+) -> str:
     """Render cloud-config YAML configuring an isolated AttackBox arena interface."""
     clean_os = normalize_os_id(os_id)
     meta = ATTACKBOX_TIERS.get(clean_os, {})
     packages = meta.get("packages", [])
     ip_addr = arena_ip.strip() or "10.77.0.2/24"
+    clean_keys = [k.strip() for k in (ssh_authorized_keys or []) if k and k.strip()]
     lines = [
         "#cloud-config",
         f"hostname: polyctf-attackbox-{clean_os}",
+        "package_update: false",
+        "package_upgrade: false",
     ]
-    if packages:
+    if clean_keys:
+        lines.append("ssh_authorized_keys:")
+        for key in clean_keys:
+            lines.append(f"  - {key}")
+    if install_packages and packages:
         lines.append("packages:")
         for pkg in packages:
             lines.append(f"  - {pkg}")
+    ssh_boot = build_ssh_bootstrap_script(clean_keys, default_user=clean_os)
+    q_ssh_boot = '"' + ssh_boot.replace("\\", "\\\\").replace('"', '\\"') + '"'
     lines.extend(
         [
             "runcmd:",
-            "  - ['mkdir', '-p', '/opt/loot']",
-            '  - ["sh", "-c", "grep -q \x27 target$\x27 /etc/hosts 2>/dev/null || printf \x2710.77.0.10 target\\n\x27 >> /etc/hosts"]',
-            f"  - ['sh', '-c', 'if command -v ip >/dev/null 2>&1; then ip addr add {ip_addr} dev eth1 2>/dev/null || true; ip link set eth1 up 2>/dev/null || true; fi']",
+            "  - mkdir -p /opt/loot",
+            "  - \"grep -q ' target$' /etc/hosts 2>/dev/null || printf '10.77.0.10 target\\n' >> /etc/hosts\"",
+            f"  - \"if command -v ip >/dev/null 2>&1; then ip addr add {ip_addr} dev eth1 2>/dev/null || true; ip link set eth1 up 2>/dev/null || true; fi\"",
+            f"  - {q_ssh_boot}",
         ]
     )
     return "\n".join(lines) + "\n"

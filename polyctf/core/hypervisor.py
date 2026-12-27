@@ -203,7 +203,7 @@ def detect_host_accel(qemu_bin: str | None = None) -> tuple[str, str]:
         return ("unavailable", "none")
     if plat == "win32":
         if "whpx" in supported:
-            return ("whpx,kernel-irqchip=off", "max")
+            return ("whpx", "max")
         return ("unavailable", "none")
     if plat.startswith("netbsd"):
         if "nvmm" in supported and os.path.exists("/dev/nvmm") and os.access("/dev/nvmm", os.R_OK | os.W_OK):
@@ -612,9 +612,9 @@ def build_qemu_cmd(
         str(ram),
         "-smp",
         str(cpus),
-        "-nographic",
         "-display",
         "none",
+        *([] if _is_windows() else ["-nographic"]),
         "-serial",
         serial_arg,
         "-monitor",

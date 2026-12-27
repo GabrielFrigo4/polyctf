@@ -34,7 +34,7 @@ class TestQemuAndHypervisor(unittest.TestCase):
                 port_forwards={22: 22221, 8081: 28081},
                 accel="tcg",
             )
-            with patch("sys.platform", "linux"):
+            with patch("sys.platform", "linux"), patch("polyctf.core.hypervisor._is_windows", return_value=False):
                 cmd = build_qemu_cmd(spec)
             joined = " ".join(cmd)
             self.assertIn("-nographic", cmd)

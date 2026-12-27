@@ -125,7 +125,7 @@ class TestStateAndHypervisor(unittest.TestCase):
             mock.patch.object(hypervisor.shutil, "which", side_effect=lambda b: f"/bin/{b}"),
             mock.patch.object(hypervisor.Path, "is_file", return_value=True),
             mock.patch.object(hypervisor, "_probe_qemu_accels", return_value={"whpx"}),
-            mock.patch.object(hypervisor, "detect_host_accel", return_value=("whpx,kernel-irqchip=off", "max")),
+            mock.patch.object(hypervisor, "detect_host_accel", return_value=("whpx", "max")),
         ):
             info = hypervisor.doctor()
         self.assertEqual(info["vm_driver"], "qemu-whpx")

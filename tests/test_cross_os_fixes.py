@@ -217,6 +217,24 @@ class TestWindowsOvmfAndQemuAttackBox(unittest.TestCase):
                 engine_mod._spawn_detached_qemu(["qemu-system-x86_64"], log_path)
             self.assertTrue(captured[-1]["start_new_session"])
 
+    def test_windows_arena_client_without_port_skips_bogus_net1(self) -> None:
+        from polyctf.core.hypervisor import VmLaunchSpec, build_qemu_cmd
+
+        spec = VmLaunchSpec(
+            track_id="attackbox",
+            os_id="debian",
+            overlay_path=Path("/tmp/ov.qcow2"),
+            seed_path=Path("/tmp/seed.iso"),
+            runtime_dir=Path("/tmp"),
+            port_forwards={22: 2222},
+            arena_socket=None,
+            arena_role="client",
+            arena_mode="unix",
+        )
+        with mock.patch("polyctf.core.hypervisor._is_windows", return_value=True):
+            cmd = build_qemu_cmd(spec, dry_run=True)
+        self.assertFalse(any("socket,id=net1" in tok for tok in cmd))
+
 
 if __name__ == "__main__":
     unittest.main()

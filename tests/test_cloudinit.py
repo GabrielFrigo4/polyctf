@@ -63,6 +63,26 @@ class TestCloudInit(unittest.TestCase):
         snippet = render_serial_bootstrap("/var/lib/polyctf", {"flag1.txt": "POLYCTF{abc}"})
         self.assertIn("chmod 0640 /var/lib/polyctf/flag1.txt", snippet)
 
+    def test_render_seed_files_injects_ssh_keys_and_offline_sshd_bootstrap(self) -> None:
+        """NoCloud user-data disables offline apt stalls, injects keys, and starts sshd."""
+        pubkey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITESTKEY user@host"
+        files = render_seed_files(
+            instance_id="polyctf-pilot-01-alpine",
+            hostname="pilot-01-alpine",
+            flag_dir="/var/lib/polyctf",
+            flag_files={"flag1.txt": "POLYCTF{abc}"},
+            ssh_authorized_keys=[pubkey],
+            default_user="alpine",
+        )
+        ud = files["user-data"].decode("utf-8")
+        self.assertIn("package_update: false", ud)
+        self.assertIn("package_upgrade: false", ud)
+        self.assertIn("ssh_authorized_keys:", ud)
+        self.assertIn(pubkey, ud)
+        self.assertIn("UseDNS no", ud)
+        self.assertIn("rc-update add sshd default", ud)
+        self.assertIn("s/^alpine:!/alpine:*/", ud)
+
 
 if __name__ == "__main__":
     unittest.main()

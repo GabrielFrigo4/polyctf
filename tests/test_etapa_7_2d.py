@@ -79,7 +79,7 @@ class TestEtapa72D(unittest.TestCase):
             mock.patch("polyctf.core.hypervisor._probe_qemu_accels", return_value={"whpx", "tcg"}),
         ):
             accel, cpu = detect_host_accel()
-            self.assertEqual(accel, "whpx,kernel-irqchip=off")
+            self.assertEqual(accel, "whpx")
             self.assertEqual(cpu, "max")
         with (
             mock.patch("polyctf.core.hypervisor.sys.platform", "win32"),

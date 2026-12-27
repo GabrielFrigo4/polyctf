@@ -59,7 +59,7 @@ class TestOSMatrix(unittest.TestCase):
             ("linux", "x86_64", {"tcg"}, False, "unavailable"),
             ("darwin", "x86_64", {"hvf", "tcg"}, False, "hvf"),
             ("darwin", "arm64", {"hvf", "tcg"}, False, "hvf"),
-            ("win32", "AMD64", {"whpx", "tcg"}, False, "whpx,kernel-irqchip=off"),
+            ("win32", "AMD64", {"whpx", "tcg"}, False, "whpx"),
             ("netbsd10", "amd64", {"nvmm", "tcg"}, True, "nvmm"),
             ("freebsd15", "amd64", set(), False, "unavailable"),
             ("openbsd7", "amd64", set(), False, "unavailable"),

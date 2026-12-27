@@ -22,7 +22,12 @@ from polyctf.core.catalog import (
     get_catalog_payload,
     normalize_os_id,
 )
-from polyctf.core.cloudinit import build_seed_iso, render_seed_files, render_serial_bootstrap
+from polyctf.core.cloudinit import (
+    build_seed_iso,
+    find_host_ssh_pubkeys,
+    render_seed_files,
+    render_serial_bootstrap,
+)
 from polyctf.core.containers import (
     ContainerLaunchSpec,
     build_container_cmd,
@@ -110,7 +115,6 @@ def _spawn_detached_qemu(cmd: list[str], log_path: Path) -> subprocess.Popen[byt
     if sys.platform.lower().startswith("win"):
         flags = (
             getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            | getattr(subprocess, "DETACHED_PROCESS", 0)
             | getattr(subprocess, "CREATE_NO_WINDOW", 0)
         )
         breakaway = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
@@ -565,6 +569,8 @@ class PolyCTFEngine:
             flag_dir=track.dynamic_flag_dir,
             flag_files=flag_files,
             provision_script=provision_script,
+            ssh_authorized_keys=find_host_ssh_pubkeys(),
+            default_user=img_spec.default_user,
         )
         _, iso_backend = build_seed_iso(seed_files, seed)
 
@@ -1000,7 +1006,7 @@ class PolyCTFEngine:
                 cpus=cpus,
                 uefi_required=img_spec.uefi_required,
                 accel=accel,
-                arena_socket=ab_dir / "arena.sock",
+                arena_socket=None if _is_windows() else ab_dir / "arena.sock",
                 arena_role="client",
                 arena_mode="unix",
             )
@@ -1100,7 +1106,13 @@ class PolyCTFEngine:
                     flag_files={},
                     provision_script="",
                 )
-                seed_files["user-data"] = userdata.encode("utf-8")
+                ab_userdata = render_attackbox_userdata(
+                    clean_os,
+                    str(plan.get("arena_ip", "10.77.0.2/24")),
+                    ssh_authorized_keys=find_host_ssh_pubkeys(),
+                    install_packages=False,
+                )
+                seed_files["user-data"] = ab_userdata.encode("utf-8")
                 build_seed_iso(seed_files, ab_seed)
                 log_path = ab_dir / f"{instance_name}.log"
                 proc = _spawn_detached_qemu(cmd, log_path)
@@ -1110,7 +1122,15 @@ class PolyCTFEngine:
                     raise RuntimeError(
                         f"AttackBox '{instance_name}' exited immediately (rc={proc.returncode}): {find_tail(log_path)}"
                     )
-                plan = {**plan, "overlay_path": str(ab_overlay), "seed_path": str(ab_seed)}
+                ab_serial = _extract_tcp_endpoint(cmd, "-serial") if _is_windows() else ""
+                ab_monitor = _extract_tcp_endpoint(cmd, "-monitor") if _is_windows() else ""
+                plan = {
+                    **plan,
+                    "overlay_path": str(ab_overlay),
+                    "seed_path": str(ab_seed),
+                    "serial_sock": ab_serial,
+                    "monitor_sock": ab_monitor,
+                }
             else:
                 run_container_cmd(cmd)
                 if runtime == "incus":
