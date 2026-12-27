@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -188,9 +189,10 @@ class TestImageDiscoveryAlpine325(unittest.TestCase):
     def test_ssh_command_frictionless_no_x11(self) -> None:
         from polyctf.core.attackbox import format_attackbox_commands
 
+        expected_null = "NUL" if os.name == "nt" else "/dev/null"
         ssh_cmd, _ = format_attackbox_commands(2222, "debian", "vm", "bhyve", "polyctf-attackbox-debian")
         self.assertIn("-o StrictHostKeyChecking=no", ssh_cmd)
-        self.assertIn("-o UserKnownHostsFile=/dev/null", ssh_cmd)
+        self.assertIn(f"-o UserKnownHostsFile={expected_null}", ssh_cmd)
         self.assertNotIn(" -X", ssh_cmd)
 
         fb_ssh = freebsd_bhyve.format_ssh_command("debian", "192.168.8.150", key_path=Path("/tmp/k"))

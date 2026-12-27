@@ -188,6 +188,35 @@ class TestWindowsOvmfAndQemuAttackBox(unittest.TestCase):
                 self.assertTrue(res["overlay_path"].endswith("overlay.qcow2"))
                 self.assertTrue(res["seed_path"].endswith("seed.iso"))
 
+    def test_spawn_detached_qemu_sets_windows_creationflags_and_posix_session(self) -> None:
+        from polyctf.core import engine as engine_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = Path(tmp) / "vm.log"
+            captured: list[dict[str, object]] = []
+
+            def fake_popen(cmd, **kwargs):
+                captured.append(dict(kwargs))
+                return mock.Mock(pid=9999)
+
+            with (
+                mock.patch("polyctf.core.engine.sys.platform", "win32"),
+                mock.patch("polyctf.core.engine.subprocess.Popen", side_effect=fake_popen),
+            ):
+                proc = engine_mod._spawn_detached_qemu(["qemu-system-x86_64"], log_path)
+            self.assertEqual(proc.pid, 9999)
+            self.assertEqual(captured[-1]["stdin"], engine_mod.subprocess.DEVNULL)
+            self.assertTrue(captured[-1]["close_fds"])
+            self.assertIn("creationflags", captured[-1])
+            self.assertNotEqual(captured[-1]["creationflags"], 0)
+
+            with (
+                mock.patch("polyctf.core.engine.sys.platform", "linux"),
+                mock.patch("polyctf.core.engine.subprocess.Popen", side_effect=fake_popen),
+            ):
+                engine_mod._spawn_detached_qemu(["qemu-system-x86_64"], log_path)
+            self.assertTrue(captured[-1]["start_new_session"])
+
 
 if __name__ == "__main__":
     unittest.main()

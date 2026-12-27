@@ -103,6 +103,30 @@ def _extract_tcp_endpoint(cmd: list[str], flag: str) -> str:
     return ""
 
 
+def _spawn_detached_qemu(cmd: list[str], log_path: Path) -> subprocess.Popen[bytes]:
+    """Spawn a detached QEMU process whose lifetime survives parent CLI exit."""
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    kwargs: dict[str, Any] = {"stdin": subprocess.DEVNULL, "stderr": subprocess.STDOUT}
+    if sys.platform.lower().startswith("win"):
+        flags = (
+            getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            | getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        )
+        breakaway = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
+        with log_path.open("wb") as log_fp:
+            kwargs["stdout"] = log_fp
+            kwargs["close_fds"] = True
+            try:
+                return subprocess.Popen(cmd, creationflags=flags | breakaway, **kwargs)
+            except OSError:
+                return subprocess.Popen(cmd, creationflags=flags, **kwargs)
+    with log_path.open("wb") as log_fp:
+        kwargs["stdout"] = log_fp
+        kwargs["start_new_session"] = True
+        return subprocess.Popen(cmd, **kwargs)
+
+
 class PolyCTFEngine:
     """Facade coordinating tracks, dynamic flags, VM/container lifecycle, AttackBox, and SQLite state."""
 
@@ -608,10 +632,9 @@ class PolyCTFEngine:
             create_cow_overlay(base_img, overlay)
             if not shutil.which(vm_bin):
                 raise FileNotFoundError(f"Missing hypervisor binary: {vm_bin}")
-            log_path.parent.mkdir(parents=True, exist_ok=True)
-            log_fp = log_path.open("wb")
-            proc = subprocess.Popen(cmd, stdout=log_fp, stderr=subprocess.STDOUT)
+            proc = _spawn_detached_qemu(cmd, log_path)
             pid = proc.pid
+            time.sleep(0.25)
             if proc.poll() is not None:
                 raise RuntimeError(
                     f"VM '{vm_name}' exited immediately (rc={proc.returncode}): {find_tail(log_path)}"
@@ -1080,8 +1103,7 @@ class PolyCTFEngine:
                 seed_files["user-data"] = userdata.encode("utf-8")
                 build_seed_iso(seed_files, ab_seed)
                 log_path = ab_dir / f"{instance_name}.log"
-                log_fp = log_path.open("wb")
-                proc = subprocess.Popen(cmd, stdout=log_fp, stderr=subprocess.STDOUT)
+                proc = _spawn_detached_qemu(cmd, log_path)
                 pid = proc.pid
                 time.sleep(0.25)
                 if proc.poll() is not None:
