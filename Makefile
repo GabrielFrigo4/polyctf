@@ -16,6 +16,7 @@ PYTHON        ?= $(_PY_$(OS))
 PY               = $(PYTHON) -B -X utf8
 TASKS            = $(PY) .scripts/tasks
 UI               = $(PY) .scripts/_ui.py
+DOCTEST_OPTIONAL = $(PY) -c "import sys, subprocess; sys.exit(subprocess.call([sys.executable, '-B', '-X', 'utf8', '.scripts/tasks', 'doctest']) if sys.version_info >= (3, 11) else 0)"
 
 LOCAL_PHONY      =
 ACTIONS_REPOS    = .
@@ -93,10 +94,8 @@ lint:
 lint-format: lint
 
 clean:
-	$(PY) -c "import pathlib, subprocess, sys; [subprocess.run([sys.argv[1], '-C', d, 'clean'], check=False) for d in sys.argv[2:] if d and (pathlib.Path(d) / 'Makefile').exists()]" "$(MAKE)" $(CLEAN_SUBDIRS)
+	$(PY) -c "from pathlib import Path; import subprocess; [subprocess.run([r'$(MAKE)', 'clean'], cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for d in '$(CLEAN_SUBDIRS)'.split() if (Path(d) / 'Makefile').exists()]"
 	$(TASKS) clean $(CLEAN_ARGS)
-
-distclean: clean
 
 ### ================================
 ### GITHUB ACTIONS CLI
@@ -161,6 +160,8 @@ test:
 
 audit:
 	$(TASKS) audit
+
+distclean: clean
 
 ci: check test audit lint
 	$(UI) ok "Pipeline local aprovada com 100% de sucesso"

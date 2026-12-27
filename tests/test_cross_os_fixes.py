@@ -231,7 +231,10 @@ class TestWindowsOvmfAndQemuAttackBox(unittest.TestCase):
             arena_role="client",
             arena_mode="unix",
         )
-        with mock.patch("polyctf.core.hypervisor._is_windows", return_value=True):
+        with (
+            mock.patch("polyctf.core.hypervisor.sys.platform", "win32"),
+            mock.patch("polyctf.core.hypervisor._is_windows", return_value=True),
+        ):
             cmd = build_qemu_cmd(spec, dry_run=True)
         self.assertFalse(any("socket,id=net1" in tok for tok in cmd))
 
