@@ -36,28 +36,31 @@ class TestFreeBSDBhyveHelpers(unittest.TestCase):
             self.assertTrue(bool(backend))
 
     def test_build_bhyve_seed_iso_freebsd_uses_runcmd_for_flags_and_service(self) -> None:
-        import subprocess as sp
+        captured: dict[str, bytes] = {}
+
+        def fake_build_seed_iso(payloads, dest_iso):
+            captured.update(payloads)
+            dest_iso.write_bytes(b"iso")
+            return (dest_iso, "pure-python")
 
         with tempfile.TemporaryDirectory() as tmp:
             iso = Path(tmp) / "seed.iso"
-            out, _ = freebsd_bhyve.build_bhyve_seed_iso(
-                dest_iso=iso,
-                vm_name="polyctf-test-freebsd",
-                os_id="freebsd",
-                user="freebsd",
-                pubkey="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITest test@local",
-                guest_ip="192.168.8.50",
-                gateway_ip="192.168.8.1",
-                flag_dir="/var/lib/polyctf/sandbox-express",
-                flag_files={"flag1.txt": "POLYCTF{fbsd}"},
-                service_script='srv = HTTPServer(("127.0.0.1", port), Handler)\n',
-            )
+            with mock.patch.object(freebsd_bhyve, "build_seed_iso", side_effect=fake_build_seed_iso):
+                out, backend = freebsd_bhyve.build_bhyve_seed_iso(
+                    dest_iso=iso,
+                    vm_name="polyctf-test-freebsd",
+                    os_id="freebsd",
+                    user="freebsd",
+                    pubkey="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITest test@local",
+                    guest_ip="192.168.8.50",
+                    gateway_ip="192.168.8.1",
+                    flag_dir="/var/lib/polyctf/sandbox-express",
+                    flag_files={"flag1.txt": "POLYCTF{fbsd}"},
+                    service_script='srv = HTTPServer(("127.0.0.1", port), Handler)\n',
+                )
             self.assertTrue(out.is_file())
-            ud = sp.check_output(
-                ["isoinfo", "-R", "-i", str(iso), "-x", "/user-data"],
-                text=True,
-                stderr=sp.DEVNULL,
-            )
+            self.assertEqual(backend, "pure-python")
+            ud = captured["user-data"].decode("utf-8")
             self.assertIn("b64decode -r > /var/lib/polyctf/sandbox-express/flag1.txt", ud)
             self.assertIn("/opt/polyctf/app/server.py", ud)
             self.assertIn("/usr/local/bin", ud)
