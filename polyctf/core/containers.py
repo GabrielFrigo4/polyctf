@@ -6,9 +6,12 @@ import os
 import platform
 import posixpath
 import re
+import shlex
 import shutil
+import socket
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -321,10 +324,184 @@ def ensure_incus_network(network_name: str = "polyctf-net", run_fn: Any = subpro
     return "incusbr0"
 
 
+def resolve_host_ssh_pubkey() -> str:
+    """Return the first readable SSH public key for the current host user."""
+    explicit = os.environ.get("POLYCTF_SSH_PUBKEY", "").strip()
+    if explicit:
+        return explicit
+    ssh_dir = Path.home() / ".ssh"
+    for key_name in ("id_ed25519.pub", "id_ecdsa.pub", "id_rsa.pub"):
+        candidate = ssh_dir / key_name
+        if candidate.is_file():
+            content = candidate.read_text(encoding="utf-8", errors="ignore").strip()
+            if content:
+                return content
+    raise RuntimeError(
+        "No host SSH public key found (checked POLYCTF_SSH_PUBKEY and ~/.ssh/id_{ed25519,ecdsa,rsa}.pub)."
+    )
+
+
+def _extract_incus_proxy_ssh(cmd: list[str]) -> tuple[str, int] | None:
+    """Return (container_name, host_port) when cmd adds an Incus port-22 proxy device."""
+    if (
+        len(cmd) >= 9
+        and cmd[0] == "incus"
+        and cmd[1:4] == ["config", "device", "add"]
+        and cmd[5] == "port-22"
+        and cmd[6] == "proxy"
+    ):
+        for token in cmd[7:]:
+            if token.startswith("listen=tcp:127.0.0.1:"):
+                raw_port = token.rsplit(":", 1)[-1]
+                if raw_port.isdigit():
+                    return cmd[4], int(raw_port)
+    return None
+
+
+def _render_incus_ssh_provision_script(pubkey: str, ssh_user: str = "") -> str:
+    """Build a POSIX shell script to install, configure, and start sshd inside an Incus container."""
+    q_pub = shlex.quote(pubkey.strip())
+    q_extra = shlex.quote(ssh_user.strip()) if ssh_user.strip() and ssh_user.strip() != "root" else "''"
+    return "\n".join(
+        [
+            "set -eu",
+            f"PUBKEY={q_pub}",
+            f"EXTRA_USER={q_extra}",
+            "install_ssh() {",
+            "  if command -v sshd >/dev/null 2>&1 || [ -x /usr/sbin/sshd ]; then return 0; fi",
+            "  if command -v apk >/dev/null 2>&1; then",
+            "    apk add --no-cache openssh",
+            "  elif command -v apt-get >/dev/null 2>&1; then",
+            "    apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y openssh-server",
+            "  elif command -v dnf >/dev/null 2>&1; then",
+            "    dnf install -y openssh-server",
+            "  elif command -v pacman >/dev/null 2>&1; then",
+            "    pacman -Sy --noconfirm --needed openssh",
+            "  elif command -v xbps-install >/dev/null 2>&1; then",
+            "    xbps-install -Sy openssh",
+            "  else",
+            "    echo 'Unsupported package manager for sshd provisioning' >&2; exit 1",
+            "  fi",
+            "}",
+            "attempt=0",
+            "until install_ssh; do",
+            "  attempt=$((attempt + 1))",
+            "  if [ \"$attempt\" -ge 5 ]; then exit 1; fi",
+            "  sleep 2",
+            "done",
+            "mkdir -p /etc/ssh /run/sshd",
+            "ssh-keygen -A >/dev/null 2>&1 || true",
+            "if [ -f /etc/ssh/sshd_config ]; then",
+            "  {",
+            "    printf 'PermitRootLogin yes\\nPubkeyAuthentication yes\\n'",
+            "    grep -Ev '^[[:space:]]*(PermitRootLogin|PubkeyAuthentication)[[:space:]]+' /etc/ssh/sshd_config || true",
+            "  } > /etc/ssh/sshd_config.polyctf",
+            "  mv /etc/ssh/sshd_config.polyctf /etc/ssh/sshd_config",
+            "fi",
+            "install_key() {",
+            "  _u=\"$1\"; _home=\"$2\"",
+            "  mkdir -p \"${_home}/.ssh\"",
+            "  chmod 0700 \"${_home}/.ssh\"",
+            "  if [ -f \"${_home}/.ssh/authorized_keys\" ] && grep -qxF \"${PUBKEY}\" \"${_home}/.ssh/authorized_keys\" 2>/dev/null; then",
+            "    :",
+            "  else",
+            "    printf '%s\\n' \"${PUBKEY}\" >> \"${_home}/.ssh/authorized_keys\"",
+            "  fi",
+            "  chmod 0600 \"${_home}/.ssh/authorized_keys\"",
+            "  chown -R \"${_u}:${_u}\" \"${_home}/.ssh\" 2>/dev/null || chown -R \"${_u}\" \"${_home}/.ssh\" 2>/dev/null || true",
+            "  if [ -f /etc/shadow ] && grep -q \"^${_u}:!\" /etc/shadow 2>/dev/null; then",
+            "    sed -i \"s/^${_u}:!/${_u}:*/\" /etc/shadow",
+            "  fi",
+            "}",
+            "install_key root /root",
+            "if [ -n \"${EXTRA_USER}\" ]; then",
+            "  if ! id \"${EXTRA_USER}\" >/dev/null 2>&1; then",
+            "    if command -v adduser >/dev/null 2>&1 && adduser --help 2>&1 | grep -q -- '-D'; then",
+            "      adduser -D -s /bin/sh \"${EXTRA_USER}\"",
+            "    elif command -v useradd >/dev/null 2>&1; then",
+            "      useradd -m -s /bin/sh \"${EXTRA_USER}\"",
+            "    fi",
+            "  fi",
+            "  _ehome=\"$(eval printf '%s' \"~${EXTRA_USER}\")\"",
+            "  install_key \"${EXTRA_USER}\" \"${_ehome}\"",
+            "fi",
+            "if ! pgrep -x sshd >/dev/null 2>&1; then",
+            "  if command -v rc-service >/dev/null 2>&1 && [ -f /etc/init.d/sshd ]; then",
+            "    rc-service sshd start >/dev/null 2>&1 || /usr/sbin/sshd",
+            "  elif command -v systemctl >/dev/null 2>&1; then",
+            "    systemctl start sshd >/dev/null 2>&1 || systemctl start ssh >/dev/null 2>&1 || /usr/sbin/sshd",
+            "  else",
+            "    /usr/sbin/sshd",
+            "  fi",
+            "fi",
+        ]
+    ) + "\n"
+
+
+def wait_for_ssh_banner(host: str, port: int, timeout: float = 30.0) -> str:
+    """Poll host:port until an OpenSSH banner ('SSH-...') is received."""
+    deadline = time.monotonic() + timeout
+    last_err = ""
+    while time.monotonic() < deadline:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(2.0)
+        try:
+            sock.connect((host, port))
+            data = sock.recv(128)
+            if data.startswith(b"SSH-"):
+                return data.decode("ascii", errors="replace").strip()
+            last_err = f"non-SSH response: {data!r}"
+        except OSError as exc:
+            last_err = str(exc)
+        finally:
+            sock.close()
+        time.sleep(0.5)
+    raise RuntimeError(
+        f"Incus SSH proxy {host}:{port} did not return an SSH banner within {timeout:.0f}s ({last_err})."
+    )
+
+
+def provision_incus_ssh(
+    name: str,
+    host_port: int,
+    pubkey: str | None = None,
+    ssh_user: str = "",
+    run_fn: Any = subprocess.run,
+    wait_fn: Any = wait_for_ssh_banner,
+    timeout: int = 120,
+) -> str:
+    """Install/start sshd, authorize pubkey, and wait for a live SSH banner on host_port."""
+    clean_name = validate_identifier(name, "container_name")
+    h_port = validate_port(host_port, "host_port")
+    if not ssh_user and clean_name.startswith("polyctf-attackbox-"):
+        ssh_user = clean_name.removeprefix("polyctf-attackbox-")
+    key_text = pubkey if pubkey is not None else resolve_host_ssh_pubkey()
+    script = _render_incus_ssh_provision_script(key_text, ssh_user=ssh_user)
+    try:
+        proc = run_fn(
+            ["incus", "exec", clean_name, "--", "/bin/sh", "-s"],
+            input=script,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"Incus sshd provisioning timed out for '{clean_name}' after {timeout}s") from exc
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or exc.stdout or "").strip()
+        msg = f"Incus sshd provisioning failed for '{clean_name}' (rc={exc.returncode})"
+        if detail:
+            msg = f"{msg} | {detail.splitlines()[-1]}"
+        raise RuntimeError(msg) from None
+    _ = proc
+    return str(wait_fn("127.0.0.1", h_port))
+
+
 def run_container_cmd(cmd: list[str], timeout: int = 180) -> subprocess.CompletedProcess[str]:
     """Execute a container CLI command and translate failures into readable RuntimeErrors."""
     try:
-        return subprocess.run(
+        proc = subprocess.run(
             cmd,
             check=True,
             capture_output=True,
@@ -339,6 +516,10 @@ def run_container_cmd(cmd: list[str], timeout: int = 180) -> subprocess.Complete
         if detail:
             msg = f"{msg} | {detail.splitlines()[-1]}"
         raise RuntimeError(msg) from None
+    ssh_proxy = _extract_incus_proxy_ssh(cmd)
+    if ssh_proxy is not None:
+        provision_incus_ssh(ssh_proxy[0], ssh_proxy[1])
+    return proc
 
 
 def build_container_cmd(
