@@ -416,6 +416,32 @@ def build_container_cmd(
     raise PolyCTFSecurityError(f"Unsupported system container runtime: {spec.runtime!r}")
 
 
+def build_incus_proxy_cmds(
+    name: str,
+    port_forwards: dict[int, int],
+) -> list[list[str]]:
+    """Build loopback-only Incus proxy device commands matching declared port forwards."""
+    clean_name = validate_identifier(name, "container_name")
+    cmds: list[list[str]] = []
+    for guest_port, host_port in sorted(port_forwards.items()):
+        g_port = validate_port(guest_port, "guest_port")
+        h_port = validate_port(host_port, "host_port")
+        cmds.append(
+            [
+                "incus",
+                "config",
+                "device",
+                "add",
+                clean_name,
+                f"port-{g_port}",
+                "proxy",
+                f"listen=tcp:127.0.0.1:{h_port}",
+                f"connect=tcp:127.0.0.1:{g_port}",
+            ]
+        )
+    return cmds
+
+
 def stop_container_cmd(runtime: str, name: str) -> list[str]:
     """Return the non-elevated stop command for a running system container."""
     clean_name = validate_identifier(name, "container_name")
@@ -429,3 +455,12 @@ def stop_container_cmd(runtime: str, name: str) -> list[str]:
     if rt in ("zone", "lxzone", "zadm"):
         return ["zoneadm", "-z", clean_name, "halt"]
     raise PolyCTFSecurityError(f"Unsupported system container runtime: {runtime!r}")
+
+
+def delete_container_cmd(runtime: str, name: str) -> list[str]:
+    """Return the cleanup command that removes a stopped container when required."""
+    clean_name = validate_identifier(name, "container_name")
+    rt = runtime.strip().lower()
+    if rt == "incus":
+        return ["incus", "delete", "--force", clean_name]
+    return []

@@ -51,6 +51,9 @@ OVMF_CANDIDATES = (
     Path("/usr/local/share/uefi-firmware/BHYVE_UEFI.fd"),
     Path("/usr/local/share/qemu/edk2-x86_64-code.fd"),
     Path("/opt/homebrew/share/qemu/edk2-x86_64-code.fd"),
+    Path(r"C:\Program Files\qemu\share\edk2-x86_64-code.fd"),
+    Path(r"C:\Program Files\qemu\share\edk2-x86_64-secure-code.fd"),
+    Path(r"C:\msys64\ucrt64\share\qemu\edk2-x86_64-code.fd"),
 )
 
 OVMF_VARS_CANDIDATES = (
@@ -209,9 +212,25 @@ def detect_host_accel(qemu_bin: str | None = None) -> tuple[str, str]:
     return ("unavailable", "none")
 
 
+def _windows_ovmf_candidates() -> tuple[Path, ...]:
+    """Build dynamic Windows QEMU/MSYS2/Scoop UEFI firmware search paths."""
+    extras: list[Path] = []
+    prog_files = os.environ.get("ProgramFiles", "").strip()
+    if prog_files:
+        extras.append(Path(prog_files) / "qemu" / "share" / "edk2-x86_64-code.fd")
+        extras.append(Path(prog_files) / "qemu" / "share" / "edk2-x86_64-secure-code.fd")
+    user_prof = os.environ.get("USERPROFILE", "").strip()
+    if user_prof:
+        extras.append(Path(user_prof) / "scoop" / "apps" / "qemu" / "current" / "share" / "edk2-x86_64-code.fd")
+    qemu_bin = shutil.which("qemu-system-x86_64")
+    if qemu_bin:
+        extras.append(Path(qemu_bin).resolve().parent / "share" / "edk2-x86_64-code.fd")
+    return tuple(extras)
+
+
 def locate_ovmf() -> Path | None:
     """Locate an installed UEFI OVMF/BHYVE firmware code file if available on the host."""
-    for candidate in OVMF_CANDIDATES:
+    for candidate in (*OVMF_CANDIDATES, *_windows_ovmf_candidates()):
         if candidate.is_file():
             return candidate
     return None

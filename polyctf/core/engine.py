@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,8 @@ from polyctf.core.cloudinit import build_seed_iso, render_seed_files, render_ser
 from polyctf.core.containers import (
     ContainerLaunchSpec,
     build_container_cmd,
+    build_incus_proxy_cmds,
+    delete_container_cmd,
     detect_container_host,
     ensure_incus_network,
     partition_runtimes_by_host,
@@ -631,7 +634,8 @@ class PolyCTFEngine:
             "ssh_command": ssh_command,
             "console_command": console_command,
         }
-        self.store.upsert_instance(record)
+        if not dry_run:
+            self.store.upsert_instance(record)
         return {
             **record,
             "iso_backend": iso_backend,
@@ -807,6 +811,9 @@ class PolyCTFEngine:
             if not shutil.which(cmd[0]):
                 raise FileNotFoundError(f"Missing container runtime binary: {cmd[0]}")
             run_container_cmd(cmd)
+            if runtime == "incus":
+                for proxy_cmd in build_incus_proxy_cmds(c_name, ports):
+                    run_container_cmd(proxy_cmd)
             status = "running"
         null_hosts = "NUL" if _is_windows() else "/dev/null"
         ssh_command = f"ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile={null_hosts} -p {ports[22]} root@127.0.0.1"
@@ -827,7 +834,8 @@ class PolyCTFEngine:
             "ssh_command": ssh_command,
             "console_command": console_command,
         }
-        self.store.upsert_instance(record)
+        if not dry_run:
+            self.store.upsert_instance(record)
         return {**record, "container_cmd": cmd}
 
     def down_vm(self, track_id: str, os_id: str, runtime: str | None = None) -> dict[str, Any]:
@@ -835,6 +843,10 @@ class PolyCTFEngine:
         clean_track = validate_identifier(track_id, "track_id")
         clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
         existing = self.store.get_instance(clean_track, clean_os, role="target", runtime=runtime)
+        if existing is None and runtime is not None:
+            fallback_rt = {"jail": "bastille", "bastille": "jail"}.get(runtime.strip().lower())
+            if fallback_rt:
+                existing = self.store.get_instance(clean_track, clean_os, role="target", runtime=fallback_rt)
         stopped = False
         if existing:
             inst_runtime = str(existing.get("runtime", "qemu"))
@@ -849,10 +861,14 @@ class PolyCTFEngine:
                 rootfs_val = str(existing.get("overlay_path", ""))
                 stopped = destroy_freebsd_container(inst_runtime, jname, rootfs=Path(rootfs_val) if rootfs_val else None)
             else:
-                stop_cmd = stop_container_cmd(inst_runtime, f"polyctf-{clean_track}-{clean_os}")
+                ct_name = f"polyctf-{clean_track}-{clean_os}"
+                stop_cmd = stop_container_cmd(inst_runtime, ct_name)
                 if stop_cmd and shutil.which(stop_cmd[0]):
                     subprocess.run(stop_cmd, check=False, capture_output=True, text=True)
                     stopped = True
+                del_cmd = delete_container_cmd(inst_runtime, ct_name)
+                if del_cmd and shutil.which(del_cmd[0]):
+                    subprocess.run(del_cmd, check=False, capture_output=True, text=True)
             existing["pid"] = None
             existing["status"] = "stopped"
             self.store.upsert_instance(existing)
@@ -1050,16 +1066,34 @@ class PolyCTFEngine:
             if not shutil.which(cmd[0]):
                 raise FileNotFoundError(f"Missing binary for AttackBox: {cmd[0]}")
             if clean_mode == "vm":
+                ab_overlay = ab_dir / "overlay.qcow2"
+                ab_seed = ab_dir / "seed.iso"
+                base_img = ensure_base_image(self.images_dir, clean_os)
+                create_cow_overlay(base_img, ab_overlay)
+                seed_files = render_seed_files(
+                    instance_id=instance_name,
+                    hostname=instance_name,
+                    flag_dir="/opt/loot",
+                    flag_files={},
+                    provision_script="",
+                )
+                seed_files["user-data"] = userdata.encode("utf-8")
+                build_seed_iso(seed_files, ab_seed)
                 log_path = ab_dir / f"{instance_name}.log"
                 log_fp = log_path.open("wb")
                 proc = subprocess.Popen(cmd, stdout=log_fp, stderr=subprocess.STDOUT)
                 pid = proc.pid
+                time.sleep(0.25)
                 if proc.poll() is not None:
                     raise RuntimeError(
                         f"AttackBox '{instance_name}' exited immediately (rc={proc.returncode}): {find_tail(log_path)}"
                     )
+                plan = {**plan, "overlay_path": str(ab_overlay), "seed_path": str(ab_seed)}
             else:
                 run_container_cmd(cmd)
+                if runtime == "incus":
+                    for proxy_cmd in build_incus_proxy_cmds(instance_name, {22: ssh_port}):
+                        run_container_cmd(proxy_cmd)
             status = "running"
 
         record = {
@@ -1105,10 +1139,14 @@ class PolyCTFEngine:
                 ab_rootfs = self.instances_dir / "attackbox" / f"container-{existing['os_id']}" / "rootfs"
                 stopped = destroy_freebsd_container(inst_runtime, jname, rootfs=ab_rootfs)
             else:
-                stop_cmd = stop_container_cmd(inst_runtime, f"polyctf-attackbox-{existing['os_id']}")
+                ab_name = f"polyctf-attackbox-{existing['os_id']}"
+                stop_cmd = stop_container_cmd(inst_runtime, ab_name)
                 if stop_cmd and shutil.which(stop_cmd[0]):
                     subprocess.run(stop_cmd, check=False, capture_output=True, text=True)
                     stopped = True
+                del_cmd = delete_container_cmd(inst_runtime, ab_name)
+                if del_cmd and shutil.which(del_cmd[0]):
+                    subprocess.run(del_cmd, check=False, capture_output=True, text=True)
             existing["pid"] = None
             existing["status"] = "stopped"
             self.store.upsert_instance(existing)
