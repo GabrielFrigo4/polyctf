@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="0%" r="75%">
+      <stop offset="0%" stop-color="#38e59a" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#38e59a" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e2d3b" stroke-opacity="0.45" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="630" fill="#070a0d"/>
+  <rect width="1200" height="630" fill="url(#grid)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <rect x="44" y="44" width="1112" height="542" rx="18" fill="#0e141a" fill-opacity="0.78" stroke="#1e2d3b" stroke-width="1.5"/>
+  <rect x="44" y="44" width="1112" height="4" rx="2" fill="#38e59a" fill-opacity="0.85"/>
+
+  <!-- Brand badge (shield icon) -->
+  <rect x="88" y="96" width="48" height="48" rx="10" fill="#38e59a" fill-opacity="0.14" stroke="#38e59a" stroke-opacity="0.5" stroke-width="1.5"/>
+  <path d="M112 106 L101 111 L101 119 C101 126 106 132 112 135 C118 132 123 126 123 119 L123 111 Z" fill="none" stroke="#38e59a" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M107.5 120 L110.5 123 L117 116" fill="none" stroke="#38e59a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="154" y="117" fill="#38e59a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" letter-spacing="2">100% OFFLINE // AIR-GAPPED</text>
+  <text x="154" y="138" fill="#8fa3b5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">ctf.gabrielfrigo.dev.br</text>
+
+  <!-- Title & Subtitle -->
+  <text x="88" y="256" fill="#e6eef5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="56" font-weight="700" letter-spacing="-1">PolyCTF</text>
+  <text x="88" y="318" fill="#e6eef5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="36" font-weight="600" letter-spacing="-0.5">Sua bancada tática multi-SO para CTF.</text>
+  <text x="88" y="378" fill="#8fa3b5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="23">Catálogo de ferramentas por sistema operacional, Fichário de</text>
+  <text x="88" y="410" fill="#8fa3b5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="23">Operação, Academia interativa e Almanaque offline.</text>
+
+  <!-- Chips -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="600">
+    <rect x="88" y="476" width="110" height="34" rx="7" fill="#38e59a" fill-opacity="0.14" stroke="#38e59a" stroke-opacity="0.45"/>
+    <text x="143" y="498" fill="#38e59a" text-anchor="middle">Windows</text>
+    <rect x="210" y="476" width="100" height="34" rx="7" fill="#38e59a" fill-opacity="0.14" stroke="#38e59a" stroke-opacity="0.45"/>
+    <text x="260" y="498" fill="#38e59a" text-anchor="middle">Linux</text>
+    <rect x="322" y="476" width="112" height="34" rx="7" fill="#38e59a" fill-opacity="0.14" stroke="#38e59a" stroke-opacity="0.45"/>
+    <text x="378" y="498" fill="#38e59a" text-anchor="middle">FreeBSD</text>
+    <rect x="446" y="476" width="112" height="34" rx="7" fill="#4cc9f0" fill-opacity="0.14" stroke="#4cc9f0" stroke-opacity="0.45"/>
+    <text x="502" y="498" fill="#4cc9f0" text-anchor="middle">OpenBSD</text>
+    <rect x="570" y="476" width="108" height="34" rx="7" fill="#4cc9f0" fill-opacity="0.14" stroke="#4cc9f0" stroke-opacity="0.45"/>
+    <text x="624" y="498" fill="#4cc9f0" text-anchor="middle">illumos</text>
+  </g>
+
+  <!-- Technical marker -->
+  <text x="1112" y="500" fill="#627586" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" text-anchor="end">curl -fsSL ctf.gabrielfrigo.dev.br | sh</text>
+  <line x1="88" y1="538" x2="1112" y2="538" stroke="#1e2d3b" stroke-width="1"/>
+  <text x="88" y="564" fill="#627586" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13">XDG Estrito // Zero CDNs // CSP Estrito</text>
+  <text x="1112" y="564" fill="#38e59a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" text-anchor="end">https://ctf.gabrielfrigo.dev.br/</text>
+</svg>

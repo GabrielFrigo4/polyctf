@@ -5,10 +5,10 @@
 	const { createDocView } = window.PolyMD;
 
 	function highlightCode(codeEl, content, filename) {
-		const hl = window.PolyMDHL;
+		const hl = window.PolyHL;
 		if (hl && typeof hl.highlight === "function") {
 			const ext = (filename || "").split(".").pop() || "";
-			hl.highlight(codeEl, content || "", ext);
+			codeEl.replaceChildren(hl.highlight(content || "", ext));
 			return;
 		}
 		codeEl.textContent = content || "";
@@ -86,7 +86,7 @@
 		const saved = store.getChecklist(track.id);
 		const items = [
 			{ key: "recon", label: "Reconhecimento inicial do alvo e portas abertas" },
-			{ key: "intel", label: "Leitura do Briefing, Dossiê e artefatos/leaks" },
+			{ key: "intel", label: "Leitura da Missão, Dossiê e evidências" },
 		];
 		(track.levels || []).forEach((lv) => {
 			items.push({
@@ -153,17 +153,17 @@
 		const levels = track.levels || [{ number: 1, title: "Nível 1" }];
 		let activeLevel = (level && level.number) || levels[0].number || 1;
 		const bar = box("pill-row");
-		const holder = box("md-slot", [el("p", { class: "muted" }, "Carregando walkthrough...")]);
+		const holder = box("md-slot", [el("p", { class: "muted" }, "Carregando guia passo a passo...")]);
 		const load = (lvl) => {
 			activeLevel = lvl;
 			holder.replaceChildren(
-				el("p", { class: "muted" }, `Carregando walkthrough do nível ${lvl}...`),
+				el("p", { class: "muted" }, `Carregando guia do nível ${lvl}...`),
 			);
 			api(`/api/tracks/${encodeURIComponent(track.id)}/tutorial/${lvl}`)
 				.then((data) => {
 					holder.replaceChildren(
 						createDocView(data.content || "", {
-							emptyText: "Walkthrough vazio para este nível.",
+							emptyText: "Guia vazio para este nível.",
 							initialMode: "formatted",
 						}),
 					);
@@ -173,7 +173,7 @@
 						el(
 							"p",
 							{ class: "muted" },
-							`Walkthrough indisponível para L${lvl}: ${err.message}`,
+							`Guia indisponível para L${lvl}: ${err.message}`,
 						),
 					);
 				});

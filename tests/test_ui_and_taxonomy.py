@@ -49,7 +49,7 @@ class TestTaxonomyAndTracks(unittest.TestCase):
     def test_engine_list_tracks_canonical_difficulty_order(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             eng = PolyCTFEngine(data_dir=Path(tmp))
-            for mode in (None, "track", "oneshot"):
+            for mode in (None, "track", "challenge"):
                 tracks = eng.list_tracks(mode=mode)
                 keys = [
                     (DIFF_ORDER.get(t.difficulty, 99), t.codename.lower(), t.track_id)

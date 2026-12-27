@@ -1,10 +1,10 @@
 [track]
 id = "elfaudit"
-codename = "ElfAudit"
+codename = "ElfAudit: Perfil de Hardening ELF & Seccomp"
 title = "ElfAudit: Perfil de Hardening ELF & Seccomp"
-summary = "Auditoria de release-gate para binários ELF exigindo mitigações de memória (PIE, NX, Canary, Full RELRO)."
+summary = "Antes de um binário nativo pisar em produção, o portão de release cobra a conta sem negociar. Cada flag ausente no cabeçalho ELF ou filtro seccomp frouxo demais pode virar o detalhe que transforma um bug comum em comprometimento remoto. Passe o pente-fino nos metadados de memória e prove que a compilação cumpre o contrato de segurança."
 version = "1.0"
-mode = "oneshot"
+mode = "challenge"
 section = "containers"
 runtime = "incus"
 host_os = "any"

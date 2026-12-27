@@ -31,18 +31,19 @@
 
 	function sanity() {
 		const bad = [];
-		modules.forEach((m) => {
-			const all = m.nodes ? m.nodes.slice() : [];
-			(m.fixed || []).forEach((n) => all.push(n));
-			Object.values(m.variants || {}).forEach((v) => v.nodes.forEach((n) => all.push(n)));
+		const checkGroup = (modId, group) => {
 			const seen = new Set();
-			all.forEach((n) => {
-				if (seen.has(n.id)) bad.push(`${m.id}: id duplicado ${n.id}`);
+			group.forEach((n) => {
+				if (seen.has(n.id)) bad.push(`${modId}: id duplicado ${n.id}`);
 				seen.add(n.id);
-				if (n.text.length > MAX_TEXT) {
-					bad.push(`${m.id}/${n.id}: ${n.text.length} > ${MAX_TEXT}`);
-				}
+				if (n.text.length > MAX_TEXT) bad.push(`${modId}/${n.id}: ${n.text.length} > ${MAX_TEXT}`);
 			});
+		};
+		modules.forEach((m) => {
+			const base = (m.nodes || []).concat(m.fixed || []);
+			const variants = Object.values(m.variants || {});
+			if (!variants.length) return checkGroup(m.id, base);
+			variants.forEach((v) => checkGroup(m.id, base.concat(v.nodes || [])));
 		});
 		return bad;
 	}

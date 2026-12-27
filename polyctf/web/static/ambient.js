@@ -12,9 +12,10 @@
 	let padOscB = null;
 	let arpTimer = null;
 	let step = 0;
-	let muted = true;
+	let muted = false;
 	let volume = 0.18;
 	let running = false;
+	let gestureArmed = false;
 
 	function loadPrefs() {
 		try {
@@ -136,8 +137,39 @@
 		}
 	}
 
+	function isPlaying() {
+		return Boolean(running && !muted && !document.hidden);
+	}
+
+	function start() {
+		setMuted(false);
+		return isPlaying();
+	}
+
+	function stop() {
+		setMuted(true);
+		return isPlaying();
+	}
+
+	function getVolume() {
+		return volume;
+	}
+
 	function getState() {
-		return { muted, volume, running: running && !muted && !document.hidden };
+		return { muted, volume, running: isPlaying() };
+	}
+
+	function armAutoStart(onStarted) {
+		if (gestureArmed || muted) return;
+		gestureArmed = true;
+		const unlock = () => {
+			if (!muted && !running) startEngine();
+			if (typeof onStarted === "function") onStarted();
+			document.removeEventListener("pointerdown", unlock);
+			document.removeEventListener("keydown", unlock);
+		};
+		document.addEventListener("pointerdown", unlock, { passive: true });
+		document.addEventListener("keydown", unlock, { passive: true });
 	}
 
 	document.addEventListener("visibilitychange", () => {
@@ -155,8 +187,13 @@
 
 	window.PolyAmbient = {
 		toggle,
+		start,
+		stop,
+		isPlaying,
 		setMuted,
 		setVolume,
+		getVolume,
 		getState,
+		armAutoStart,
 	};
 })();

@@ -1,12 +1,12 @@
 [track]
 id = "netbsd-pax"
-codename = "Portable Shield"
+codename = "Portable Shield: PaX e Veriexec no NetBSD"
 version = "2.1"
 section = "specialized"
 runtime = "qemu"
 primary_os = "netbsd"
 style = "specialized"
-summary = "Trilha assinatura do NetBSD cobrindo PaX MPROTECT/ASLR/Segvguard, Veriexec, npf e conceitos de rump kernel."
+summary = "Silencioso, portátil e obsessivo com engenharia limpa, o NetBSD guarda defesas que muitos ambientes modernos só imitaram anos depois. PaX MPROTECT, ASLR, Segvguard, Veriexec e npf trabalham em conjunto como relojoaria suíça. Inspecione cada mola dessa proteção e veja como a integridade do kernel se sustenta."
 supported_oses = ["netbsd"]
 
 mode = "track"

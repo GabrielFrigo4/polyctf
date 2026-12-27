@@ -5,5 +5,5 @@ Audite uma API de relatórios corporativos onde o cabeçalho de organização n�
 ## Verificação local
 
 ```sh
-python3 -B -m polyctf verify oneshot-vaultscope
+python3 -B -m polyctf verify vaultscope
 ```

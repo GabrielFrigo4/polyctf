@@ -94,7 +94,7 @@
 
 		const srcInput = el("input", {
 			type: "text",
-			class: "input-text",
+			class: "input",
 			placeholder: "Caminho local da pasta, .polyctf.zip ou .tar.gz",
 		});
 		const impBtn = button("Importar por caminho", "btn-ghost", async () => {
@@ -143,5 +143,53 @@
 		);
 	}
 
-	window.PolyOptionsImport = { buildImportCard };
+	function buildMaintenanceCard(currentVersion) {
+		const { apiGet } = window.PolyAPI;
+		const status = el("p", { class: "muted", role: "status", "aria-live": "polite" }, "");
+		const run = async (btn, label, fn) => {
+			btn.disabled = true;
+			status.textContent = `${label}...`;
+			try {
+				const res = await fn();
+				status.textContent = res && res.ok === false
+					? (res.data && res.data.error) || "Falha na operação."
+					: (res && (res.summary_pt || res.message || (res.data && (res.data.summary_pt || res.data.message)))) || "Concluído.";
+			} catch (err) {
+				status.textContent = `Erro: ${err.message || err}`;
+			} finally {
+				btn.disabled = false;
+			}
+		};
+		const checkBtn = button("Verificar atualizações", "", () =>
+			run(checkBtn, "Verificando atualizações", () => apiGet("/api/system/update-check")),
+		);
+		const updateBtn = button("Atualizar agora", "btn-primary", () =>
+			run(updateBtn, "Aplicando atualização", () => apiPost("/api/system/update", {})),
+		);
+		const cleanBtn = button("Limpar cache e temporários", "", () =>
+			run(cleanBtn, "Limpando temporários", () => apiPost("/api/system/clean", {})),
+		);
+		let armed = false;
+		const distBtn = button("Restauração completa", "btn-warn", () => {
+			if (!armed) {
+				armed = true;
+				distBtn.textContent = "Confirmar restauração?";
+				status.textContent = "Clique novamente em 5s para confirmar a remoção de dados locais e progresso.";
+				setTimeout(() => { armed = false; distBtn.textContent = "Restauração completa"; }, 5000);
+				return;
+			}
+			armed = false;
+			distBtn.textContent = "Restauração completa";
+			run(distBtn, "Restaurando ambiente", () => apiPost("/api/system/distclean", { confirm: true }));
+		});
+		return box(
+			"div",
+			{ class: "card" },
+			box("div", { class: "row-between wrap" }, el("h2", null, "Manutenção e Atualização"), currentVersion ? el("span", { class: "pill", title: "Versão atual do PolyCTF" }, `v${currentVersion}`) : null),
+			box("div", { class: "actions-row" }, checkBtn, updateBtn, cleanBtn, distBtn),
+			status,
+		);
+	}
+
+	window.PolyOptionsImport = { buildImportCard, buildMaintenanceCard };
 })();

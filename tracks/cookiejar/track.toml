@@ -1,10 +1,10 @@
 [track]
 id = "cookiejar"
-codename = "CookieJar"
+codename = "CookieJar: Sessão Assinada no Cliente"
 title = "CookieJar: Sessão Assinada no Cliente"
-summary = "Auditoria de sessão web onde atributos de permissão são validados em um serviço local."
+summary = "Uma pequena loja web decidiu poupar consultas ao banco colocando o retrato da sessão inteiro dentro do cookie do visitante. Conveniente, rápido, e perigosamente otimista quando a integridade ou o escopo dos atributos não resiste a um olhar atento. Abra o pote, examine o lacre e descubra quem realmente decide suas permissões."
 version = "1.0"
-mode = "oneshot"
+mode = "challenge"
 section = "containers"
 runtime = "incus"
 host_os = "any"

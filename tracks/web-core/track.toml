@@ -1,11 +1,11 @@
 [track]
 id = "web-core"
-codename = "Glass Console"
+codename = "Glass Console: Fundamentos Web e Controle de Acesso"
 version = "2.0"
 section = "containers"
 runtime = "incus"
 style = "web-core"
-summary = "Trilha modular de aplicacao web e controle de acesso independente de kernel para containers de sistema (Incus, Jails e Zones)."
+summary = "Uma console de vidro translúcido permite enxergar claramente como aplicações web reais quebram: primeiro um cabeçalho de autenticação mal conferido, depois um identificador de registro sem escopo, até o mini-portal integrado onde cada detalhe de autorização se conecta. Perfeita para forjar reflexos sólidos em containers de sistema sem depender de truques de kernel."
 supported_oses = ["debian", "rocky", "alpine", "freebsd", "devuan", "omnios"]
 
 mode = "track"

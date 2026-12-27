@@ -1,42 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" role="img" aria-label="WEB CORE">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" width="640" height="200" role="img" aria-label="Glass Console: Fundamentos Web e Controle de Acesso">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#070a12"/>
-      <stop offset="55%" stop-color="#0f1626"/>
-      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.28"/>
+    <linearGradient id="bg-g30" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#06131c"/>
+      <stop offset="100%" stop-color="#0f2c42"/>
     </linearGradient>
-    <linearGradient id="acc" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#60a5fa"/>
-    </linearGradient>
+    <radialGradient id="glow-g30" cx="82%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#06131c" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid-g30" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1a4666" stroke-opacity="0.28" stroke-width="0.7"/>
+    </pattern>
   </defs>
-  <style>
-    .pulse { animation: pulse 4s ease-in-out infinite; }
-    .drift { animation: drift 6s ease-in-out infinite; }
-    .dash { stroke-dasharray: 8 6; animation: dash 5s linear infinite; }
-    .sweep { transform-origin: 530px 100px; animation: spin 7s linear infinite; }
-    @keyframes pulse { 0%,100% { opacity: 0.72; } 50% { opacity: 1; } }
-    @keyframes drift { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-4px); } }
-    @keyframes dash { to { stroke-dashoffset: -56; } }
-    @keyframes spin { to { transform: rotate(360deg); } }
-  </style>
-  <rect width="640" height="200" fill="url(#bg)"/>
-  <g stroke="#38bdf8" stroke-opacity="0.08" stroke-width="1">
-    <line x1="0" y1="50" x2="640" y2="50"/><line x1="0" y1="100" x2="640" y2="100"/><line x1="0" y1="150" x2="640" y2="150"/>
-    <line x1="160" y1="0" x2="160" y2="200"/><line x1="320" y1="0" x2="320" y2="200"/><line x1="480" y1="0" x2="480" y2="200"/>
-  </g>
-  <rect x="0" y="0" width="6" height="200" fill="url(#acc)"/>
-
-    <g stroke="#38bdf8" stroke-width="1.3" fill="none" opacity="0.65" class="drift">
-      <polygon points="470,58 494,44 518,58 518,86 494,100 470,86"/>
-      <polygon points="522,88 546,74 570,88 570,116 546,130 522,116" stroke="#60a5fa"/>
-      <polygon points="470,118 494,104 518,118 518,146 494,160 470,146"/>
-    </g>
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
-    <rect x="34" y="34" width="150" height="22" rx="4" fill="#38bdf8" fill-opacity="0.18" stroke="#60a5fa" stroke-opacity="0.5"/>
-    <text x="44" y="49" fill="#60a5fa" font-size="11" font-weight="700" letter-spacing="1.2">WEB / CORE</text>
-    <text x="34" y="106" fill="#e6edf7" font-size="28" font-weight="800" letter-spacing="1">WEB CORE</text>
-    <text x="34" y="136" fill="#93a4bd" font-size="13">Fundamentos HTTP, injeção & ACL</text>
-    <line x1="34" y1="162" x2="210" y2="162" stroke="url(#acc)" stroke-width="2"/>
-  </g>
+  <rect width="640" height="200" fill="url(#bg-g30)"/>
+  <rect width="640" height="200" fill="url(#grid-g30)"/>
+  <rect width="640" height="200" fill="url(#glow-g30)"/>
+  <g transform="translate(-2,-4)">
+          <rect x="404" y="38" width="192" height="122" rx="12" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-width="2"/>
+          <line x1="404" y1="64" x2="596" y2="64" stroke="#38bdf8" stroke-opacity="0.7" stroke-width="1.5"/>
+          <circle cx="422" cy="51" r="4" fill="#f87171"/>
+          <circle cx="436" cy="51" r="4" fill="#fbbf24"/>
+          <circle cx="450" cy="51" r="4" fill="#4ade80"/>
+          <rect x="424" y="82" width="108" height="8" rx="4" fill="#a78bfa" fill-opacity="0.65"/>
+          <rect x="424" y="102" width="146" height="8" rx="4" fill="#38bdf8" fill-opacity="0.45"/>
+          <rect x="424" y="122" width="84" height="8" rx="4" fill="#a78bfa" fill-opacity="0.5"/></g>
+  <rect x="28" y="28" width="144" height="22" rx="11" fill="#38bdf8" fill-opacity="0.16" stroke="#38bdf8" stroke-opacity="0.65" stroke-width="1"/>
+  <text x="100" y="43" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, monospace" font-size="10" font-weight="700" letter-spacing="0.8">WEB / ACCESS</text>
+  <text x="28" y="96" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" letter-spacing="-0.4">Glass Console</text>
+  <text x="28" y="124" fill="#a78bfa" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="600">Fundamentos Web e Controle de Acesso</text>
+  <line x1="28" y1="146" x2="290" y2="146" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5"/>
+  <text x="28" y="168" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">POLYCTF // ID: web-core</text>
 </svg>

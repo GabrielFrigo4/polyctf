@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import stat
 import tarfile
@@ -20,6 +21,87 @@ RESERVED_WINDOWS_NAMES = frozenset(
     {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 )
 ALLOWED_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
+TRUSTED_MIRROR_HOSTS = frozenset({
+    "ftp.acc.umu.se",
+    "cdimage.debian.org",
+    "cloud.debian.org",
+    "deb.debian.org",
+    "files.devuan.org",
+    "dl-cdn.alpinelinux.org",
+    "cdn.alpinelinux.org",
+    "download.freebsd.org",
+    "cdn.openbsd.org",
+    "cdn.netbsd.org",
+    "ftp.netbsd.org",
+    "downloads.omnios.org",
+    "fedorapeople.org",
+    "kali.download",
+    "mirrors.dotsrc.org",
+    "aka.ms",
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+})
+TRUSTED_MIRROR_SUFFIXES: tuple[str, ...] = (
+    # Global CDNs and object storage used by official distro redirectors
+    ".fastly.net",
+    ".cloudfront.net",
+    ".amazonaws.com",
+    ".akamaized.net",
+    ".akamai.net",
+    ".azureedge.net",
+    ".blob.core.windows.net",
+    ".r2.cloudflarestorage.com",
+    ".cloudflare.com",
+    ".githubusercontent.com",
+    # Official distro domains (all 23 catalog OSes)
+    ".debian.org",
+    ".devuan.org",
+    ".ubuntu.com",
+    ".canonical.com",
+    ".alpinelinux.org",
+    ".rockylinux.org",
+    ".almalinux.org",
+    ".fedoraproject.org",
+    ".fedorapeople.org",
+    ".gentoo.org",
+    ".voidlinux.org",
+    ".chimera-linux.org",
+    ".archlinux.org",
+    ".pkgbuild.com",
+    ".artixlinux.org",
+    ".kali.org",
+    ".kali.download",
+    ".freebsd.org",
+    ".openbsd.org",
+    ".netbsd.org",
+    ".omnios.org",
+    ".amazonlinux.com",
+    ".oracle.com",
+    ".oraclecloud.com",
+    ".microsoft.com",
+    ".msecnd.net",
+    ".flatcar-linux.net",
+    ".talos.dev",
+    # Tier-1 academic and regional mirrors (GeoDNS targets incl. Brazil & Europe)
+    ".acc.umu.se",
+    ".osuosl.org",
+    ".kernel.org",
+    ".dotsrc.org",
+    ".nluug.nl",
+    ".fau.de",
+    ".rwth-aachen.de",
+    ".rackspace.com",
+    ".leaseweb.net",
+    ".cicku.me",
+    ".c3sl.ufpr.br",
+    ".ufscar.br",
+    ".usp.br",
+    ".unicamp.br",
+    ".rnp.br",
+    ".ufrj.br",
+    ".ufba.br",
+)
 MAX_UNIX_SOCKET_BYTES = 100
 DEFAULT_EXTRACT_MAX_BYTES = 512 * 1024 * 1024
 
@@ -117,11 +199,51 @@ def validate_unix_socket_path(path: Path) -> Path:
     return path
 
 
+def _is_private_or_reserved_host(hostname: str) -> bool:
+    """Return True for loopback, private, link-local, or reserved hosts/IPs."""
+    host = hostname.lower().rstrip(".")
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        return True
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return (
+        addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_multicast
+        or addr.is_reserved
+        or addr.is_unspecified
+    )
+
+
+def _is_trusted_mirror_host(hostname: str) -> bool:
+    """Return True if hostname matches an official distro/CDN mirror."""
+    host = hostname.lower().rstrip(".")
+    if host in TRUSTED_MIRROR_HOSTS:
+        return True
+    return any(host.endswith(suffix) for suffix in TRUSTED_MIRROR_SUFFIXES)
+
+
+def _host_matches_allowlist(hostname: str, allowed_hosts: frozenset[str] | set[str]) -> bool:
+    """Match hostname against exact entries, leading-dot suffixes, or trusted mirrors."""
+    host = hostname.lower().rstrip(".")
+    for entry in allowed_hosts:
+        norm = entry.lower().rstrip(".")
+        if norm.startswith("."):
+            if host.endswith(norm):
+                return True
+        elif host == norm:
+            return True
+    return _is_trusted_mirror_host(host)
+
+
 def validate_https_url(
     url: object,
     allowed_hosts: frozenset[str] | set[str] | None = None,
 ) -> str:
-    """Require an HTTPS URL with no userinfo, control chars, or disallowed host."""
+    """Require an HTTPS URL with no userinfo, control chars, private IP, or disallowed host."""
     if not isinstance(url, str) or not url.strip():
         raise PolyCTFSecurityError("URL must be a non-empty string")
     raw = url.strip()
@@ -132,10 +254,11 @@ def validate_https_url(
         raise PolyCTFSecurityError(f"Only HTTPS URLs are permitted: {raw!r}")
     if parsed.username is not None or parsed.password is not None:
         raise PolyCTFSecurityError(f"URL userinfo is forbidden: {raw!r}")
-    if allowed_hosts is not None:
-        normalized_hosts = {host.lower() for host in allowed_hosts}
-        if parsed.hostname.lower() not in normalized_hosts:
-            raise PolyCTFSecurityError(f"Disallowed URL host {parsed.hostname!r}: {raw!r}")
+    hostname = parsed.hostname.lower()
+    if _is_private_or_reserved_host(hostname):
+        raise PolyCTFSecurityError(f"Disallowed private or loopback host {parsed.hostname!r}: {raw!r}")
+    if allowed_hosts is not None and not _host_matches_allowlist(hostname, allowed_hosts):
+        raise PolyCTFSecurityError(f"Disallowed URL host {parsed.hostname!r}: {raw!r}")
     return raw
 
 

@@ -12,6 +12,7 @@
 		try {
 			const m = localStorage.getItem(KEY_MUTED);
 			if (m === "1" || m === "true") muted = true;
+			else if (m === "0" || m === "false") muted = false;
 			const v = parseFloat(localStorage.getItem(KEY_VOL));
 			if (Number.isFinite(v)) volume = Math.max(0, Math.min(1, v));
 		} catch (_) {}
@@ -120,6 +121,19 @@
 		}
 	}
 
+	function isMuted() {
+		return muted;
+	}
+
+	function getVolume() {
+		return volume;
+	}
+
+	function toggleMute() {
+		setMuted(!muted);
+		return muted;
+	}
+
 	function getState() {
 		return { muted, volume };
 	}
@@ -134,7 +148,10 @@
 		rankUp,
 		error,
 		setMuted,
+		toggleMute,
+		isMuted,
 		setVolume,
+		getVolume,
 		getState,
 	};
 })();

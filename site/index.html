@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="PolyCTF: Bancada tática multi-SO 100% offline/air-gapped para CTF, com Fichário de Operação, Academia interativa e Almanaque.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://raw.githubusercontent.com; img-src 'self' data:; base-uri 'none'; form-action 'none';">
+  <link rel="canonical" href="https://ctf.gabrielfrigo.dev.br/">
+  <meta name="theme-color" content="#080b10">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PolyCTF">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:url" content="https://ctf.gabrielfrigo.dev.br/">
+  <meta property="og:title" content="PolyCTF: Bancada Tática Multi-SO Offline">
+  <meta property="og:description" content="PolyCTF: Bancada tática multi-SO 100% offline/air-gapped para CTF, com Fichário de Operação, Academia interativa e Almanaque.">
+  <meta property="og:image" content="https://ctf.gabrielfrigo.dev.br/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Card visual do PolyCTF: Bancada Tática Multi-SO Offline em ctf.gabrielfrigo.dev.br">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="PolyCTF: Bancada Tática Multi-SO Offline">
+  <meta name="twitter:description" content="PolyCTF: Bancada tática multi-SO 100% offline/air-gapped para CTF, com Fichário de Operação, Academia interativa e Almanaque.">
+  <meta name="twitter:image" content="https://ctf.gabrielfrigo.dev.br/og.png">
+  <title>PolyCTF: Bancada Tática Multi-SO Offline</title>
+  <link rel="stylesheet" href="eco-theme.css">
+  <style>:root { --accent: #38e59a; --accent-rgb: 56, 229, 154; }</style>
+</head>
+<body data-site="ctf" data-repo="https://github.com/GabrielFrigo4/PolyCTF" data-repo-label="GabrielFrigo4/PolyCTF">
+  <div id="eco-bar-mount"></div>
+
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="site-brand" href="/">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>PolyCTF</span>
+        <span class="brand-sub">ctf</span>
+        <span id="site-version" class="tag tag-accent" hidden></span>
+      </a>
+      <nav class="site-nav" aria-label="Navegação principal">
+        <a href="#destaques">Destaques</a>
+        <a href="#plataformas">Multi-SO</a>
+        <a href="#rotas">Rotas</a>
+        <a href="https://github.com/GabrielFrigo4/PolyCTF">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="hero-kicker">100% Offline &bull; Air-Gapped &bull; CSP Estrito</div>
+      <h1>Sua bancada tática multi-SO para CTF.</h1>
+      <p class="hero-lead">
+        O <strong>PolyCTF</strong> reúne catálogo de ferramentas por sistema operacional, Fichário de Operação,
+        Academia interativa e Almanaque de consulta rápida: funcionando inteiramente offline, com separação
+        estrita XDG e atualização segura.
+      </p>
+
+      <div id="local-play-bar" class="callout" hidden aria-label="Acesso local PolyCTF">
+        <strong>Modo local detectado (<code>http://127.0.0.1:7331/</code>)</strong>
+        <p>Execute <code>python3 -m polyctf play</code> ou abra diretamente a bancada local.</p>
+        <div class="hero-actions">
+          <a class="btn btn-sm btn-primary" href="http://127.0.0.1:7331/">Abrir / Jogar PolyCTF</a>
+        </div>
+      </div>
+
+      <div class="code-box" aria-label="Download direto do PolyCTF">
+        <div class="code-head">
+          <span>Download Direto (.zip) // Pacote estático sempre atualizado do GitHub (sem link versionado)</span>
+          <a class="btn btn-sm btn-primary" href="https://github.com/GabrielFrigo4/PolyCTF/archive/refs/heads/main.zip">Baixar ZIP</a>
+        </div>
+        <pre>Baixar código-fonte completo em .zip ou explorar releases (RFC 9110 Content Negotiation ativa)</pre>
+      </div>
+
+      <div class="code-box" aria-label="Comando de instalação Unix">
+        <div class="code-head">
+          <span>Unix (macOS, Linux, BSDs e illumos)</span>
+          <button class="btn btn-sm" type="button" data-copy="cmd-unix">Copiar</button>
+        </div>
+        <pre id="cmd-unix">curl -fsSL https://ctf.gabrielfrigo.dev.br | sh</pre>
+      </div>
+
+      <div class="code-box" aria-label="Comando de instalação Windows">
+        <div class="code-head">
+          <span>Windows (PowerShell 10 / 11)</span>
+          <button class="btn btn-sm" type="button" data-copy="cmd-win">Copiar</button>
+        </div>
+        <pre id="cmd-win">irm https://ctf.gabrielfrigo.dev.br/ps1 | iex</pre>
+      </div>
+
+      <div class="code-box" aria-label="Clone manual via Git">
+        <div class="code-head">
+          <span>Fallback Direto (Git)</span>
+          <button class="btn btn-sm" type="button" data-copy="cmd-git">Copiar</button>
+        </div>
+        <pre id="cmd-git">git clone https://github.com/GabrielFrigo4/PolyCTF.git</pre>
+      </div>
+
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://github.com/GabrielFrigo4/PolyCTF/archive/refs/heads/main.zip">Baixar ZIP</a>
+        <a class="btn" href="/install.sh">Ver /install.sh</a>
+        <a class="btn" href="/install.ps1">Ver /install.ps1</a>
+        <a class="btn" href="https://github.com/GabrielFrigo4/PolyCTF">Repositório no GitHub</a>
+      </div>
+    </section>
+
+    <section class="section" id="destaques">
+      <div class="section-head">
+        <span class="section-kicker">Arquitetura</span>
+        <h2>Projetado para operar sem depender da rede</h2>
+      </div>
+      <div class="grid">
+        <article class="card">
+          <div class="card-top">
+            <h3>100% Offline &amp; Air-Gapped</h3>
+            <span class="tag tag-accent">01 // Isolamento</span>
+          </div>
+          <p>Zero CDNs, zero telemetria e política <strong>CSP estrita</strong>. Todo o conteúdo roda localmente em redes isoladas, laboratórios fechados e máquinas sem acesso externo.</p>
+        </article>
+        <article class="card">
+          <div class="card-top">
+            <h3>Catálogo Multi-SO Real</h3>
+            <span class="tag tag-accent">02 // Portabilidade</span>
+          </div>
+          <p>Ferramentas e instruções segmentadas para Windows, Linux, FreeBSD, OpenBSD, NetBSD e illumos: cobrindo distribuições com <code>OpenRC</code> e <code>systemd</code>.</p>
+        </article>
+        <article class="card">
+          <div class="card-top">
+            <h3>Fichário de Operação</h3>
+            <span class="tag tag-accent">03 // Campo</span>
+          </div>
+          <p>Estruture alvos, hipóteses, comandos executados e evidências durante o engajamento ou competição, mantendo tudo rastreável e pronto para relatório.</p>
+        </article>
+        <article class="card">
+          <div class="card-top">
+            <h3>Academia Interativa</h3>
+            <span class="tag tag-accent">04 // Prática</span>
+          </div>
+          <p>Trilhas didáticas, exercícios progressivos e prática guiada para consolidar fundamentos de enumeração, análise binária, web, criptografia e administração de sistemas.</p>
+        </article>
+        <article class="card">
+          <div class="card-top">
+            <h3>Almanaque Offline</h3>
+            <span class="tag tag-accent">05 // Consulta</span>
+          </div>
+          <p>Referência rápida com sintaxes, cheatsheets táticos e fluxos de decisão acessíveis em segundos sem precisar abrir o navegador para buscar documentação externa.</p>
+        </article>
+        <article class="card">
+          <div class="card-top">
+            <h3>Separação Estrita XDG &amp; Update Seguro</h3>
+            <span class="tag tag-ok">06 // Higiene</span>
+          </div>
+          <p>Dados, caches e artefatos isolados via XDG. Suporte a <code>clean</code> e <code>distclean</code> previsíveis e atualização segura sem sobrescrever suas notas de operação.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="plataformas">
+      <div class="section-head">
+        <span class="section-kicker">Cobertura</span>
+        <h2>Sistemas operacionais e classificação de hosts</h2>
+        <p class="section-desc">
+          Do workstation Windows às caixas BSD e illumos, o catálogo adapta pacotes, caminhos e comandos de serviço automaticamente, separando hosts executados diretamente em hardware dos ambientes validados em máquina virtual.
+        </p>
+      </div>
+      <div class="grid">
+        <article class="card">
+          <div class="card-top">
+            <h3>Bare Metal Primário</h3>
+            <span class="tag tag-ok">Hosts Classe 1 // Hardware</span>
+          </div>
+          <p>Sistemas operacionais suportados diretamente em hardware físico, com aceleração nativa de virtualização e execução principal da bancada PolyCTF.</p>
+          <div class="card-meta" aria-label="Hosts Classe 1 em hardware">
+            <span class="tag tag-accent">Windows</span>
+            <span class="tag tag-accent">Linux (OpenRC / systemd)</span>
+            <span class="tag tag-accent">FreeBSD</span>
+          </div>
+        </article>
+        <article class="card">
+          <div class="card-top">
+            <h3>Ambientes em VM</h3>
+            <span class="tag tag-warn">Hosts Classe 2 // Máquina Virtual</span>
+          </div>
+          <p>Sistemas suportados e testados em máquinas virtuais, mantendo compatibilidade de CLI, instalador POSIX e catálogo multi-SO.</p>
+          <div class="card-meta" aria-label="Hosts Classe 2 em VM">
+            <span class="tag">macOS</span>
+            <span class="tag">OpenBSD</span>
+            <span class="tag">NetBSD</span>
+            <span class="tag">illumos</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="rotas">
+      <div class="section-head">
+        <span class="section-kicker">Endpoints Canônicos</span>
+        <h2>Rotas explícitas e negociação HTTP</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Rota</th>
+              <th>Content-Type</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><a href="/"><code>/</code></a></td>
+              <td><code>text/html</code> ou <code>text/plain</code></td>
+              <td>Negociação RFC 9110: HTML no navegador, <code>install.ps1</code> no PowerShell e <code>install.sh</code> em <code>curl</code>/<code>wget</code>/<code>fetch</code>.</td>
+            </tr>
+            <tr>
+              <td><a href="/install.sh"><code>/install.sh</code></a></td>
+              <td><code>text/plain; charset=utf-8</code></td>
+              <td>Instalador POSIX (<code>sh</code>/<code>dash</code>) explícito para inspeção ou execução direta.</td>
+            </tr>
+            <tr>
+              <td><a href="/install.ps1"><code>/install.ps1</code></a> (ou <code>/ps1</code>)</td>
+              <td><code>text/plain; charset=utf-8</code></td>
+              <td>Instalador PowerShell explícito para Windows.</td>
+            </tr>
+            <tr>
+              <td><a href="https://github.com/GabrielFrigo4/PolyCTF"><code>github.com/GabrielFrigo4/PolyCTF</code></a></td>
+              <td><code>text/html</code></td>
+              <td>Código-fonte completo, issues e histórico de releases.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="eco-footer-mount"></div>
+  <script src="eco-nav.js" defer></script>
+  <script src="polyctf-version.js" defer></script>
+</body>
+</html>

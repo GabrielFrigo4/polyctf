@@ -1,6 +1,6 @@
 [track]
 id = "cloud-metadata-escape"
-codename = "Cloud Metadata"
+codename = "Cloud Metadata: Miragem no Loopback"
 version = "1.0"
 mode = "track"
 section = "containers"
@@ -12,7 +12,7 @@ style = "classic"
 difficulty = "hard"
 content_class = "evergreen"
 focus = ["backend", "network", "os"]
-summary = "Auditoria defensiva em Alpine Linux cobrindo metadados de instancia, armazenamento de objetos e isolamento de API de container em loopback."
+summary = "Na nuvem efêmera, o endereço de link-local promete apenas respostas inocentes de inventário. Contudo, uma pequena conveniência no cabeçalho de sessão, uma política de bucket relaxada demais e uma API de container exposta em loopback desenham uma escada perigosa. Audite cada degrau em Alpine Linux e feche o caminho antes que o metadado vire credencial."
 unlock_writeup_on_solve = true
 
 [service]

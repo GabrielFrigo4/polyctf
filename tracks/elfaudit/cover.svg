@@ -1,45 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" role="img" aria-label="ELFAUDIT">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" width="640" height="200" role="img" aria-label="ElfAudit: Perfil de Hardening ELF &amp; Seccomp">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#070a12"/>
-      <stop offset="55%" stop-color="#0f1626"/>
-      <stop offset="100%" stop-color="#a855f7" stop-opacity="0.28"/>
+    <linearGradient id="bg-g09" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a0f1f"/>
+      <stop offset="100%" stop-color="#182449"/>
     </linearGradient>
-    <linearGradient id="acc" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#a855f7"/>
-      <stop offset="100%" stop-color="#c084fc"/>
-    </linearGradient>
+    <radialGradient id="glow-g09" cx="82%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#0a0f1f" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid-g09" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#27386e" stroke-opacity="0.28" stroke-width="0.7"/>
+    </pattern>
   </defs>
-  <style>
-    .pulse { animation: pulse 4s ease-in-out infinite; }
-    .drift { animation: drift 6s ease-in-out infinite; }
-    .dash { stroke-dasharray: 8 6; animation: dash 5s linear infinite; }
-    .sweep { transform-origin: 530px 100px; animation: spin 7s linear infinite; }
-    @keyframes pulse { 0%,100% { opacity: 0.72; } 50% { opacity: 1; } }
-    @keyframes drift { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-4px); } }
-    @keyframes dash { to { stroke-dashoffset: -56; } }
-    @keyframes spin { to { transform: rotate(360deg); } }
-  </style>
-  <rect width="640" height="200" fill="url(#bg)"/>
-  <g stroke="#a855f7" stroke-opacity="0.08" stroke-width="1">
-    <line x1="0" y1="50" x2="640" y2="50"/><line x1="0" y1="100" x2="640" y2="100"/><line x1="0" y1="150" x2="640" y2="150"/>
-    <line x1="160" y1="0" x2="160" y2="200"/><line x1="320" y1="0" x2="320" y2="200"/><line x1="480" y1="0" x2="480" y2="200"/>
-  </g>
-  <rect x="0" y="0" width="6" height="200" fill="url(#acc)"/>
-
-    <g fill="#a855f7" fill-opacity="0.65" class="pulse">
-      <rect x="452" y="112" width="16" height="52" rx="3"/>
-      <rect x="478" y="82" width="16" height="82" rx="3" fill="#c084fc"/>
-      <rect x="504" y="96" width="16" height="68" rx="3"/>
-      <rect x="530" y="56" width="16" height="108" rx="3" fill="#c084fc"/>
-      <rect x="556" y="76" width="16" height="88" rx="3"/>
-      <rect x="582" y="102" width="16" height="62" rx="3" fill="#c084fc"/>
-    </g>
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
-    <rect x="34" y="34" width="150" height="22" rx="4" fill="#a855f7" fill-opacity="0.18" stroke="#c084fc" stroke-opacity="0.5"/>
-    <text x="44" y="49" fill="#c084fc" font-size="11" font-weight="700" letter-spacing="1.2">REV / ELF</text>
-    <text x="34" y="106" fill="#e6edf7" font-size="28" font-weight="800" letter-spacing="1">ELFAUDIT</text>
-    <text x="34" y="136" fill="#93a4bd" font-size="13">Inspeção de binários ELF & símbolos</text>
-    <line x1="34" y1="162" x2="210" y2="162" stroke="url(#acc)" stroke-width="2"/>
-  </g>
+  <rect width="640" height="200" fill="url(#bg-g09)"/>
+  <rect width="640" height="200" fill="url(#grid-g09)"/>
+  <rect width="640" height="200" fill="url(#glow-g09)"/>
+  <g transform="translate(-2,4)">
+          <polygon points="502,24 568,62 568,138 502,176 436,138 436,62" fill="#818cf8" fill-opacity="0.16" stroke="#818cf8" stroke-width="2.2"/>
+          <polygon points="502,48 546,74 546,126 502,152 458,126 458,74" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="6 4"/>
+          <text x="502" y="96" text-anchor="middle" fill="#e0e7ff" font-family="monospace" font-size="18" font-weight="700">ELF</text>
+          <text x="502" y="116" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="10">PIE · NX · RELRO</text></g>
+  <rect x="28" y="28" width="144" height="22" rx="11" fill="#818cf8" fill-opacity="0.16" stroke="#818cf8" stroke-opacity="0.65" stroke-width="1"/>
+  <text x="100" y="43" text-anchor="middle" fill="#818cf8" font-family="ui-monospace, monospace" font-size="10" font-weight="700" letter-spacing="0.8">ELF / SECCOMP</text>
+  <text x="28" y="96" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" letter-spacing="-0.4">ElfAudit</text>
+  <text x="28" y="124" fill="#38bdf8" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="600">Perfil de Hardening ELF &amp; Seccomp</text>
+  <line x1="28" y1="146" x2="290" y2="146" stroke="#818cf8" stroke-opacity="0.45" stroke-width="1.5"/>
+  <text x="28" y="168" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">POLYCTF // ID: elfaudit</text>
 </svg>

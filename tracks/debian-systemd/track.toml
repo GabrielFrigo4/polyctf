@@ -1,12 +1,12 @@
 [track]
 id = "debian-systemd"
-codename = "Unit Hardening"
+codename = "Debian Systemd: Muralha de Unidades"
 version = "2.1"
 section = "specialized"
 runtime = "qemu"
 primary_os = "debian"
 style = "specialized"
-summary = "Trilha assinatura do Debian cobrindo sandboxing de unidades systemd, AppArmor e Linux capabilities."
+summary = "No coração de um servidor Debian clássico, systemd e AppArmor oferecem um arsenal inteiro de contenção que poucos administradores ligam até o primeiro susto. Unidades soltas, perfis em modo apenas de observação e capabilities sobrando criam uma falsa sensação de ordem. Endureça cada fronteira e meça o que sobra da superfície."
 supported_oses = ["debian"]
 
 mode = "track"

@@ -1,9 +1,9 @@
 [track]
 id = "badgeforge"
-codename = "BadgeForge: Validação no Cliente"
-summary = "Audite um portal de emissão de credenciais que confia em campos enviados pelo navegador para conceder nível administrativo."
+codename = "BadgeForge: Crachá sem Lastro"
+summary = "O portal interno de emissão de credenciais foi entregue às pressas para o credenciamento do evento anual. Tudo parece polido no navegador: seletor de papel, prévia do crachá, botão de confirmação. Mas basta ouvir o tráfego para desconfiar que o servidor assina embaixo de qualquer afirmação que o cliente envia. Inspecione o fluxo e prove onde a confiança foi terceirizada."
 version = "1.0"
-mode = "oneshot"
+mode = "challenge"
 difficulty = "easy"
 content_class = "evergreen"
 focus = ["frontend", "logic"]

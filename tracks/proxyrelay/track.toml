@@ -1,10 +1,10 @@
 [track]
 id = "proxyrelay"
-codename = "ProxyRelay"
+codename = "ProxyRelay: Allowlist Canônica de Upstream"
 title = "ProxyRelay: Allowlist Canônica de Upstream"
-summary = "Auditoria de um encaminhador de webhooks que valida URLs de upstream em loopback."
+summary = "Um encaminhador de webhooks nasceu para conectar parceiros externos sem expor a rede interna. A regra parecia cristalina: apenas destinos permitidos passam pela catraca. Mas URLs adoram disfarces, redirecionamentos e resoluções inesperadas em loopback. Teste os limites da canonicalização antes que o relay entregue pacotes para a própria sala de máquinas."
 version = "1.0"
-mode = "oneshot"
+mode = "challenge"
 section = "containers"
 runtime = "incus"
 host_os = "any"

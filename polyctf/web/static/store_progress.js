@@ -7,10 +7,13 @@
 
 	const RANKS = [
 		{ id: "recruta", title: "Recruta", minScore: 0 },
-		{ id: "operador", title: "Operador", minScore: 100 },
+		{ id: "observador", title: "Observador", minScore: 50 },
+		{ id: "operador", title: "Operador", minScore: 150 },
 		{ id: "analista", title: "Analista de Campo", minScore: 300 },
-		{ id: "especialista", title: "Especialista Multi-SO", minScore: 600 },
-		{ id: "mestre", title: "Arquiteto Soberano", minScore: 1200 },
+		{ id: "especialista", title: "Especialista Multi-SO", minScore: 550 },
+		{ id: "estrategista", title: "Estrategista de Sistemas", minScore: 850 },
+		{ id: "arquiteto", title: "Arquiteto Soberano", minScore: 1200 },
+		{ id: "lenda", title: "Lenda Poliglota", minScore: 2000 },
 	];
 
 	function playSfx(name) {
@@ -140,11 +143,34 @@
 		}
 	}
 
+	function collectCustomAchievements(tracks) {
+		const items = [];
+		(Array.isArray(tracks) ? tracks : []).forEach((tr) => {
+			if (!tr || !Array.isArray(tr.achievements)) return;
+			tr.achievements.forEach((ach) => {
+				if (!ach || !ach.id) return;
+				items.push({
+					id: `${tr.id}:${ach.id}`,
+					title: ach.title || ach.id,
+					desc: ach.description || "",
+					badge: ach.badge || "star",
+					kind: ach.kind || "track",
+					trackId: tr.id,
+					trackName: tr.codename || tr.id,
+					source: "track",
+					unlocked: false,
+				});
+			});
+		});
+		return items;
+	}
+
 	window.PolyProgress = {
 		RANKS,
 		playSfx,
 		computeRank,
 		computeMedals,
+		collectCustomAchievements,
 		getProfile,
 		getChecklist,
 		setChecklistItem,

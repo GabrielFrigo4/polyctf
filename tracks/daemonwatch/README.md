@@ -5,5 +5,5 @@ Inspecione unidades de serviço, permissões de arquivos e caminhos de configura
 ## Verificação local
 
 ```sh
-python3 -B -m polyctf verify oneshot-daemonwatch
+python3 -B -m polyctf verify daemonwatch
 ```

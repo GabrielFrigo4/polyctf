@@ -445,3 +445,146 @@ def os_icon(
     if not glyph:
         glyph = DEFAULT_OS_ICON
     return f"{glyph} " if trailing_space else glyph
+
+
+def help_header(title: str, suffix: str = "", stream: TextIO | None = None) -> None:
+    """Emit a Makefile help catalog header banner.
+
+    Args:
+        title: Main header title.
+        suffix: Optional version or tag suffix.
+        stream: Optional destination stream; defaults to ``sys.stdout``.
+    """
+    target = sys.stdout if stream is None else stream
+    if has_color(target):
+        white = ANSI_COLORS["white"]
+        reset = ANSI_COLORS["reset"]
+        if suffix:
+            target.write(f"\n  {white}{title}{reset} {suffix}\n")
+        else:
+            target.write(f"\n  {white}{title}{reset}\n")
+    else:
+        if suffix:
+            target.write(f"\n  {title} {suffix}\n")
+        else:
+            target.write(f"\n  {title}\n")
+    target.write("  " + "=" * 60 + "\n")
+    target.flush()
+
+
+def help_sec(title: str, stream: TextIO | None = None) -> None:
+    """Emit a Makefile help section heading.
+
+    Args:
+        title: Section title text.
+        stream: Optional destination stream; defaults to ``sys.stdout``.
+    """
+    target = sys.stdout if stream is None else stream
+    if has_color(target):
+        target.write(f"\n  {ANSI_COLORS['yellow']}{title}{ANSI_COLORS['reset']}\n")
+    else:
+        target.write(f"\n  {title}\n")
+    target.flush()
+
+
+def sec(title: str, stream: TextIO | None = None) -> None:
+    """Emit a section heading (alias for ``help_sec``).
+
+    Args:
+        title: Section title text.
+        stream: Optional destination stream; defaults to ``sys.stdout``.
+    """
+    help_sec(title, stream=stream)
+
+
+def help_sub(title: str, stream: TextIO | None = None) -> None:
+    """Emit a Makefile help subsection label.
+
+    Args:
+        title: Subsection title text.
+        stream: Optional destination stream; defaults to ``sys.stdout``.
+    """
+    target = sys.stdout if stream is None else stream
+    if has_color(target):
+        target.write(f"    {ANSI_COLORS['blue']}-- {title} --{ANSI_COLORS['reset']}\n")
+    else:
+        target.write(f"    -- {title} --\n")
+    target.flush()
+
+
+def help_cmd(command: str, description: str = "", stream: TextIO | None = None) -> None:
+    """Emit a formatted Makefile help command row.
+
+    Args:
+        command: Target name (without leading ``make ``).
+        description: Short description of the target.
+        stream: Optional destination stream; defaults to ``sys.stdout``.
+    """
+    target = sys.stdout if stream is None else stream
+    if has_color(target):
+        cyan = ANSI_COLORS["cyan_plain"]
+        reset = ANSI_COLORS["reset"]
+        target.write(f"    {cyan}make {command:<22}{reset} {description}\n")
+    else:
+        target.write(f"    make {command:<22} {description}\n")
+    target.flush()
+
+
+def _cli(argv: list[str] | None = None) -> int:
+    """Run the cross-platform CLI entrypoint for semantic UI emission.
+
+    Args:
+        argv: Command-line arguments excluding program name.
+
+    Returns:
+        Process exit code (0 on success, 2 on invalid usage).
+    """
+    args = sys.argv[1:] if argv is None else argv
+    if not args:
+        sys.stderr.write(
+            "Uso: _ui.py <step|sub|ok|warn|err|info|sec|banner|help-header|help-sec|help-sub|help-cmd> [args...]\n"
+        )
+        return 2
+    cmd, rest = args[0], args[1:]
+    joined = " ".join(rest)
+    if cmd == "step":
+        step(joined)
+    elif cmd == "sub":
+        sub(joined)
+    elif cmd == "ok":
+        ok(joined)
+    elif cmd == "warn":
+        warn(joined)
+    elif cmd == "err":
+        err(joined)
+    elif cmd == "info":
+        info(joined)
+    elif cmd == "sec":
+        sec(joined)
+    elif cmd == "banner":
+        banner(joined)
+    elif cmd == "help-header":
+        title = rest[0] if rest else ""
+        suffix = rest[1] if len(rest) > 1 else ""
+        help_header(title, suffix)
+    elif cmd == "help-sec":
+        help_sec(joined)
+    elif cmd == "help-sub":
+        help_sub(joined)
+    elif cmd == "help-cmd":
+        name = rest[0] if rest else ""
+        desc = " ".join(rest[1:]) if len(rest) > 1 else ""
+        help_cmd(name, desc)
+    elif cmd == "blank":
+        sys.stdout.write("\n")
+        sys.stdout.flush()
+    else:
+        sys.stderr.write(
+            "Uso: _ui.py <step|sub|ok|warn|err|info|sec|banner|help-header|help-sec|help-sub|help-cmd> [args...]\n"
+        )
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli())

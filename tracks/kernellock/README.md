@@ -5,5 +5,5 @@ Analise um serviço de conformidade binária comparando proteções de memória 
 ## Verificação local
 
 ```sh
-python3 -B -m polyctf verify oneshot-kernellock
+python3 -B -m polyctf verify kernellock
 ```

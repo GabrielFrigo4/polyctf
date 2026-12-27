@@ -1,40 +1,77 @@
 # PolyCTF
 
-Plataforma local, offline e declarativa de treinamento ofensivo e defensivo multi-sistema operacional, projetada para executar trilhas progressivas e desafios isolados (`oneshot`) em máquinas virtuais, containers, jails e zones.
+Plataforma local, offline e declarativa de treinamento ofensivo e defensivo multi-sistema operacional, projetada para executar trilhas progressivas e desafios isolados (`challenge`) em máquinas virtuais, containers, jails e zones.
 
 ## Guia Rápido (1 Comando)
 
 O único requisito obrigatório é **Python 3.11+** (somente biblioteca padrão, zero dependências `pip`).
 
-### Linux, FreeBSD, OpenBSD, NetBSD, illumos e macOS
+Site oficial: <https://ctf.gabrielfrigo.dev.br>
+Repositório oficial: <https://github.com/GabrielFrigo4/PolyCTF>
+
+### Instalação em 1 linha (`ctf.gabrielfrigo.dev.br`)
+
+**POSIX (Linux, FreeBSD, OpenBSD, NetBSD, illumos, macOS):**
 
 ```sh
-./scripts/install.sh
-make play
+curl -fsSL https://ctf.gabrielfrigo.dev.br | sh
 ```
 
-Ou diretamente via Python:
-
-```sh
-./scripts/install.sh --check   # modo somente leitura
-./scripts/install.sh --venv    # opcional: cria .venv/ local
-python3 -m polyctf web
-```
-
-### Windows (PowerShell)
+**Windows (PowerShell):**
 
 ```powershell
+irm https://ctf.gabrielfrigo.dev.br/ps1 | iex
+```
+
+### Instalação Manual por SO
+
+```sh
+# Qualquer POSIX (após git clone https://github.com/GabrielFrigo4/PolyCTF.git)
+cd PolyCTF
+./scripts/install.sh
+make play
+
+# Linux (Debian/Ubuntu) — dependências opcionais de VM
+sudo apt install -y python3 git qemu-system-x86 qemu-utils ovmf xorriso
+
+# FreeBSD — driver nativo bhyve
+pkg install -y python3 git bhyve-firmware xorriso
+
+# OpenBSD — driver nativo vmm
+pkg_add python3 git xorriso
+
+# NetBSD — QEMU + NVMM
+pkgin install python312 git qemu
+
+# macOS — QEMU + HVF
+brew install python git qemu xorriso
+```
+
+```powershell
+# Windows (PowerShell, após git clone https://github.com/GabrielFrigo4/PolyCTF.git)
+cd PolyCTF
 .\scripts\install.ps1
 python -m polyctf web
 ```
 
 Opções suportadas pelo instalador (`scripts/install.py`):
 
-- `--check` — verifica Python 3.11+, permissões do diretório de dados e ferramentas opcionais sem modificar o disco.
+- `--check` — verifica Python 3.11+, permissões do diretório de estado e ferramentas opcionais sem modificar o disco.
 - `--no-doctor` — pula a execução automática de `python3 -m polyctf doctor`.
 - `--venv` — cria ou reutiliza um ambiente virtual local em `.venv/`.
 
-O instalador detecta automaticamente `cc`/`clang`/`gcc`, `node`, `perl`, `go`, `rustc`, `lua54`, `qemu-system-x86_64`, `bhyve`, `incus` e `podman`, e cria o diretório de dados (`$POLYCTF_HOME`, `$XDG_DATA_HOME/polyctf` ou `~/.local/share/polyctf`) com permissão restrita `0700` em sistemas POSIX.
+## Separação Motor vs. Estado do Usuário (XDG)
+
+O repositório do PolyCTF permanece **somente leitura** em tempo de execução — nenhum estado, log, relatório ou cache é gravado dentro da árvore Git.
+
+| Tipo                                                                                                 | Override                                     | POSIX                                       | Windows                        |
+| ---------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------- | ------------------------------ |
+| **Estado mutável** (progresso, flags, medalhas, ranks, diário, logs, relatórios, trilhas importadas) | `POLYCTF_STATE_DIR` (legado: `POLYCTF_HOME`) | `${XDG_STATE_HOME:-~/.local/state}/polyctf` | `%APPDATA%\PolyCTF`            |
+| **Cache pesado** (imagens, ISOs, rootfs)                                                             | `POLYCTF_CACHE_DIR`                          | `${XDG_CACHE_HOME:-~/.cache}/polyctf`       | `%LOCALAPPDATA%\PolyCTF\cache` |
+
+Se existir estado legado em `~/.local/share/polyctf` e o novo diretório XDG ainda não existir, o PolyCTF realiza uma **migração silenciosa única** na primeira execução.
+
+Todos os diretórios são criados com permissão restrita `0700` em sistemas POSIX.
 
 ## Arquitetura Offline & CSP Estrita
 
@@ -60,7 +97,14 @@ Os sistemas são organizados em três papéis explícitos (`OS_ROLE_CATALOG`):
 | **AttackBox-only**              |          1 | Kali Linux headless (`kali`)                                                                                                                                                                                                                                                                        |
 | **Target-only** (Cloud Moderna) |          5 | Amazon Linux 2023 (`amazonlinux`), Oracle Linux (`oraclelinux`), Azure Linux 4.0 (`azurelinux`), Flatcar Container Linux (`flatcar`), Talos Linux (`talos`)                                                                                                                                         |
 
-**Runtimes suportados:** `any`, `vm` (QEMU com KVM/WHPX/HVF/NVMM, bhyve, vmm — sem fallback silencioso para TCG), `container`, `incus`, `lxc`, `podman`, `docker`, `jail`, `jail-linux`, `zone` e `zone-lx`.
+**Runtimes suportados:** `any`, `vm` (QEMU com KVM/WHPX/HVF/NVMM, bhyve, vmm - sem fallback silencioso para TCG), `container`, `incus`, `lxc`, `podman`, `docker`, `jail`, `jail-linux`, `zone` e `zone-lx`.
+
+### Classes de Hosts Suportados
+
+| Classe                               | Uso Recomendado                                    | Sistemas Operacionais                              |
+| ------------------------------------ | -------------------------------------------------- | -------------------------------------------------- |
+| **Classe 1 (Hardware / Bare-Metal)** | Uso direto em hardware físico com suporte completo | `Windows`, `Linux`, `FreeBSD`                      |
+| **Classe 2 (VM-Only / Referência)**  | Uso apenas em VM ou referência técnica             | `macOS` (`darwin`), `OpenBSD`, `NetBSD`, `illumos` |
 
 ## Matriz `[target.constraints]` e Detector Nativo de CPU ISA
 
@@ -117,18 +161,20 @@ Campos principais no `track.toml`:
 
 ## Comandos Principais
 
-| Comando                          | Descrição                                                                            |
-| -------------------------------- | ------------------------------------------------------------------------------------ |
-| `python3 -m polyctf doctor`      | Diagnostica hipervisor, acelerador, containers e diretório de dados                  |
-| `python3 -m polyctf web`         | Inicia a Web UI local em `http://127.0.0.1:7331` (foreground)                        |
-| `make play`                      | Sobe a Web UI em segundo plano e abre o navegador                                    |
-| `make status` / `make stop`      | Consulta ou encerra o servidor em segundo plano                                      |
-| `python3 -m polyctf track list`  | Lista todas as trilhas descobertas (suporta `--section`, `--mode`, `--os`, `--json`) |
-| `python3 -m polyctf verify <id>` | Executa o verificador automatizado (`verify.py`) da trilha                           |
-| `make check`                     | Valida sintaxe de scripts POSIX (`sh -n`) e AST Python                               |
-| `make test`                      | Executa toda a suíte de testes unitários e doctests                                  |
-| `make audit`                     | Executa a suíte canônica de auditoria estática                                       |
-| `make ci`                        | Roda o pipeline completo local (`check`, `test`, `audit`, `lint`)                    |
+| Comando                          | Descrição                                                                              |
+| -------------------------------- | -------------------------------------------------------------------------------------- |
+| `python3 -m polyctf doctor`      | Diagnostica hipervisor, acelerador, containers e diretório de dados                    |
+| `python3 -m polyctf web`         | Inicia a Web UI local em `http://127.0.0.1:7331` (foreground)                          |
+| `make play`                      | Sobe a Web UI em segundo plano e abre o navegador                                      |
+| `make status` / `make stop`      | Consulta ou encerra o servidor em segundo plano                                        |
+| `python3 -m polyctf track list`  | Lista todas as trilhas descobertas (suporta `--section`, `--mode`, `--os`, `--json`)   |
+| `python3 -m polyctf verify <id>` | Executa o verificador automatizado (`verify.py`) da trilha                             |
+| `python3 -m polyctf clean`       | Remove logs, artefatos temporários e caches (preserva progresso e trilhas)             |
+| `python3 -m polyctf distclean`   | Apaga completamente `POLYCTF_STATE_DIR` e caches (use `--yes` ou `--force` sem prompt) |
+| `make check`                     | Valida sintaxe de scripts POSIX (`sh -n`) e AST Python                                 |
+| `make test`                      | Executa toda a suíte de testes unitários e doctests                                    |
+| `make audit`                     | Executa a suíte canônica de auditoria estática                                         |
+| `make ci`                        | Roda o pipeline completo local (`check`, `test`, `audit`, `lint`)                      |
 
 ## Troubleshooting
 
@@ -151,7 +197,12 @@ Campos principais no `track.toml`:
 
 ## Evolução & Parking Lot
 
-Ideias fora do backlog imediato — incluindo assistente in-game opcional (Ollama + Gemma local ou Antigravity CLI) e internacionalização (i18n) — estão registradas em [FUTURE.md](FUTURE.md).
+Ideias fora do backlog imediato estão registradas em [FUTURE.md](FUTURE.md), incluindo:
+
+- **Operador HQ local (Gemma/Ollama):** assistente in-game opcional e offline para briefing, pistas progressivas e revisão pós-missão.
+- **Integração Antigravity CLI:** orquestração assistida de laboratórios, validação de cenários e fluxos de estudo via linha de comando.
+- **Criador Visual de Trilhas e Desafios na interface web:** editor visual guiado para montar `track.toml`, níveis, artefatos vazados, capa SVG, dossiê, Almanaque e verificadores sem editar arquivos manualmente.
+- **Internacionalização (i18n):** suporte multilíngue para trilhas, manuais e interface web.
 
 ## Referências e Inspiração
 

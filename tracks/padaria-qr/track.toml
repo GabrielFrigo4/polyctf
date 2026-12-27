@@ -1,7 +1,7 @@
 [track]
 id = "padaria-qr"
 codename = "Padaria do Zé: Cardápio QR"
-summary = "Tutorial guiado em um app de cardápio QR vibe-codado em PaaS onde a política de acesso (RLS) do backend foi deixada aberta para a chave pública do frontend."
+summary = "Na esquina mais movimentada do bairro, o Zé colocou no ar um cardápio por QR Code gerado em uma tarde com IA e publicado direto em PaaS. O pão de queijo sai quente, mas a política de acesso por linha (RLS) ficou escancarada para a chave pública que mora no navegador de cada cliente. Siga as pistas e prove por que a vitrine nunca deve guardar a chave do cofre."
 version = "1.0"
 section = "vms"
 runtime = "any"
@@ -9,7 +9,7 @@ host_os = "any"
 primary_os = "alpine"
 supported_oses = ["alpine", "debian", "rocky", "freebsd"]
 style = "tutorial"
-mode = "oneshot"
+mode = "challenge"
 difficulty = "tutorial"
 content_class = "evergreen"
 focus = ["frontend", "backend", "logic"]

@@ -29,9 +29,25 @@
 		registry.push({ compiled: compilePattern(pattern), handler });
 	}
 
+	function closeModals() {
+		const sel = ".poly-modal-backdrop, .modal-backdrop, .almanac-modal, .academy-modal, [data-modal=\"true\"]";
+		document.querySelectorAll(sel).forEach((el) => {
+			if (el.tagName === "DIALOG" && typeof el.close === "function" && el.open) {
+				el.close();
+			} else {
+				el.remove();
+			}
+		});
+		document.querySelectorAll("dialog[open]").forEach((dlg) => {
+			if (typeof dlg.close === "function") dlg.close();
+		});
+		document.body.style.overflow = "";
+	}
+
 	function resolve() {
 		const root = document.getElementById("screen-root");
 		if (!root) return;
+		closeModals();
 		const raw = (window.location.hash || "#menu").replace(/^#/, "") || "menu";
 		for (const entry of registry) {
 			const params = entry.compiled.match(raw);

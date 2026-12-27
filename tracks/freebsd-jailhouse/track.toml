@@ -1,12 +1,12 @@
 [track]
 id = "freebsd-jailhouse"
-codename = "Jailhouse ZFS"
+codename = "Jailhouse ZFS: Fortaleza Capsicum"
 version = "2.1"
 section = "specialized"
 runtime = "qemu"
 primary_os = "freebsd"
 style = "specialized"
-summary = "Trilha assinatura do FreeBSD cobrindo Jails artesanais, Capsicum, delegacao ZFS e firewall pf/ipfw."
+summary = "Construir uma FreeBSD Jail artesanal é uma arte de precisão: cada parâmetro `allow.*` define o tamanho exato da jaula, enquanto ZFS delega snapshots e Capsicum retira privilégios no instante em que o processo começa a trabalhar. Quando uma peça é colocada fora de esquadro, o isolamento vira cenário. Audite a prisão completa de ponta a ponta."
 supported_oses = ["freebsd"]
 
 mode = "track"

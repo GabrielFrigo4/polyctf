@@ -1,6 +1,6 @@
 [track]
 id = "windows-ad-lite"
-codename = "Windows AD Lite"
+codename = "Windows AD Lite: Trilha SMB, SPN e ACL"
 version = "1.0"
 mode = "track"
 section = "vms"
@@ -12,7 +12,7 @@ style = "classic"
 difficulty = "easy"
 content_class = "evergreen"
 focus = ["os", "backend"]
-summary = "Auditoria defensiva de ambiente Windows com PowerShell cobrindo compartilhamentos SMB, SPNs e permissoes ACL de tarefas agendadas."
+summary = "No ambiente corporativo Windows, raramente é um exploit cinematográfico que abre a porta: quase sempre é um compartilhamento SMB esquecido, um SPN mal documentado ou uma tarefa agendada com ACL generosa demais. Munido de PowerShell e método, mapeie os vínculos entre serviços e permissões para encerrar a escalada antes que ela comece."
 unlock_writeup_on_solve = true
 
 [service]

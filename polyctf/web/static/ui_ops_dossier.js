@@ -5,8 +5,8 @@
 	const { createDocView } = window.PolyMD;
 
 	function osIconNode(osId) {
-		if (window.PolyOSIcons && typeof window.PolyOSIcons.icon === "function") {
-			const node = window.PolyOSIcons.icon(osId, 18);
+		if (window.PolyOSIcons && typeof window.PolyOSIcons.renderOsIcon === "function") {
+			const node = window.PolyOSIcons.renderOsIcon(osId, 18);
 			if (node) return node;
 		}
 		const img = el("img", {
@@ -32,8 +32,8 @@
 								window.PolyStore.isSolved(track.id, osId, lv.number),
 						);
 			const status = done
-				? el("span", { class: "badge ok" }, "Resolvido")
-				: el("span", { class: "badge" }, "Aberto");
+				? el("span", { class: "pill pill-ok" }, "Resolvido")
+				: el("span", { class: "pill" }, "Aberto");
 			return el("tr", {}, [
 				el("td", {}, `L${lv.number}`),
 				el("td", {}, lv.title || lv.name || ""),
@@ -74,9 +74,9 @@
 		const osRow = box("os-icon-row");
 		(track.supported_oses || []).forEach((id) => osRow.append(osIconNode(id)));
 		metaRow.append(osRow);
-		const isa = track.isa || track.arch;
+		const isa = (track.target && track.target.constraints && track.target.constraints.min_isa) || track.isa || track.arch;
 		if (isa) {
-			metaRow.append(el("span", { class: "pill pill-ok" }, `ISA: ${isa}`));
+			metaRow.append(el("span", { class: "pill pill-ok" }, `ISA: ${(window.PolySelectData && window.PolySelectData.formatIsa) ? window.PolySelectData.formatIsa(isa) : isa}`));
 		}
 		wrap.append(
 			cover,
@@ -148,8 +148,13 @@
 					const vols = data.volumes || [];
 					if (!bar.childElementCount && vols.length > 1) {
 						vols.forEach((v, idx) => {
+							const slug = v.replace(/\.md$/i, "");
+							const m = /^vol-(\d+)-(.+)$/i.exec(slug);
+							const label = m
+								? `Vol. ${m[1]}: ${m[2].split("-").map((w) => (w.length <= 2 ? w : w[0].toUpperCase() + w.slice(1))).join(" ")}`
+								: slug;
 							const pill = button(
-								v.replace(/\.md$/i, ""),
+								label,
 								() => {
 									bar.querySelectorAll(".pill").forEach((p) =>
 										p.classList.remove("active"),
@@ -166,6 +171,7 @@
 						createDocView(data.content || "", {
 							emptyText: "Almanaque vazio.",
 							initialMode: "formatted",
+							toolbarSlot: options.toolbarSlot || null,
 						}),
 					);
 				})
@@ -182,7 +188,7 @@
 		const wrap = box("intel-body");
 		const holder = box("md-slot");
 		const btn = button(
-			"Abrir Writeup Oficial",
+			"Abrir Solução Comentada",
 			async () => {
 				btn.disabled = true;
 				holder.replaceChildren(
@@ -198,7 +204,7 @@
 					);
 					holder.replaceChildren(
 						createDocView(data.content || "", {
-							emptyText: "Writeup vazio.",
+							emptyText: "Solução comentada vazia.",
 							initialMode: "formatted",
 						}),
 					);

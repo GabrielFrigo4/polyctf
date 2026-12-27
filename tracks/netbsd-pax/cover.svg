@@ -1,39 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" role="img" aria-label="NETBSD PAX">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" width="640" height="200" role="img" aria-label="Portable Shield: PaX e Veriexec no NetBSD">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#070a12"/>
-      <stop offset="55%" stop-color="#0f1626"/>
-      <stop offset="100%" stop-color="#e67e22" stop-opacity="0.28"/>
+    <linearGradient id="bg-g16" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1a0f06"/>
+      <stop offset="100%" stop-color="#3d220a"/>
     </linearGradient>
-    <linearGradient id="acc" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#e67e22"/>
-      <stop offset="100%" stop-color="#fb923c"/>
-    </linearGradient>
+    <radialGradient id="glow-g16" cx="82%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#1a0f06" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid-g16" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#5c3411" stroke-opacity="0.28" stroke-width="0.7"/>
+    </pattern>
   </defs>
-  <style>
-    .pulse { animation: pulse 4s ease-in-out infinite; }
-    .drift { animation: drift 6s ease-in-out infinite; }
-    .dash { stroke-dasharray: 8 6; animation: dash 5s linear infinite; }
-    .sweep { transform-origin: 530px 100px; animation: spin 7s linear infinite; }
-    @keyframes pulse { 0%,100% { opacity: 0.72; } 50% { opacity: 1; } }
-    @keyframes drift { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-4px); } }
-    @keyframes dash { to { stroke-dashoffset: -56; } }
-    @keyframes spin { to { transform: rotate(360deg); } }
-  </style>
-  <rect width="640" height="200" fill="url(#bg)"/>
-  <g stroke="#e67e22" stroke-opacity="0.08" stroke-width="1">
-    <line x1="0" y1="50" x2="640" y2="50"/><line x1="0" y1="100" x2="640" y2="100"/><line x1="0" y1="150" x2="640" y2="150"/>
-    <line x1="160" y1="0" x2="160" y2="200"/><line x1="320" y1="0" x2="320" y2="200"/><line x1="480" y1="0" x2="480" y2="200"/>
-  </g>
-  <rect x="0" y="0" width="6" height="200" fill="url(#acc)"/>
-
-    <path d="M525,38 L582,62 V108 C582,144 556,166 525,178 C494,166 468,144 468,108 V62 Z" fill="#e67e22" fill-opacity="0.16" stroke="#fb923c" stroke-width="2.2" class="pulse"/>
-    <polyline points="502,104 518,120 550,86" fill="none" stroke="#fb923c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
-    <rect x="34" y="34" width="150" height="22" rx="4" fill="#e67e22" fill-opacity="0.18" stroke="#fb923c" stroke-opacity="0.5"/>
-    <text x="44" y="49" fill="#fb923c" font-size="11" font-weight="700" letter-spacing="1.2">BSD / NETBSD</text>
-    <text x="34" y="106" fill="#e6edf7" font-size="28" font-weight="800" letter-spacing="1">NETBSD PAX</text>
-    <text x="34" y="136" fill="#93a4bd" font-size="13">MPROTECT, ASLR & proteção PaX</text>
-    <line x1="34" y1="162" x2="210" y2="162" stroke="url(#acc)" stroke-width="2"/>
-  </g>
+  <rect width="640" height="200" fill="url(#bg-g16)"/>
+  <rect width="640" height="200" fill="url(#grid-g16)"/>
+  <rect width="640" height="200" fill="url(#glow-g16)"/>
+  <g transform="translate(-2,-2)">
+          <path d="M505,24 L568,52 L558,126 L505,176 L452,126 L442,52 Z" fill="#f97316" fill-opacity="0.16" stroke="#f97316" stroke-width="2.2"/>
+          <path d="M505,46 L546,65 L538,118 L505,152 L472,118 L464,65 Z" fill="#fdba74" fill-opacity="0.12" stroke="#fdba74" stroke-width="1.8"/>
+          <text x="505" y="102" text-anchor="middle" fill="#ffedd5" font-family="monospace" font-size="16" font-weight="700">PaX</text>
+          <text x="505" y="120" text-anchor="middle" fill="#fdba74" font-family="monospace" font-size="9">MPROTECT · ASLR</text></g>
+  <rect x="28" y="28" width="144" height="22" rx="11" fill="#f97316" fill-opacity="0.16" stroke="#f97316" stroke-opacity="0.65" stroke-width="1"/>
+  <text x="100" y="43" text-anchor="middle" fill="#f97316" font-family="ui-monospace, monospace" font-size="10" font-weight="700" letter-spacing="0.8">NETBSD / PAX</text>
+  <text x="28" y="96" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800" letter-spacing="-0.4">Portable Shield</text>
+  <text x="28" y="124" fill="#fdba74" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="600">PaX e Veriexec no NetBSD</text>
+  <line x1="28" y1="146" x2="290" y2="146" stroke="#f97316" stroke-opacity="0.45" stroke-width="1.5"/>
+  <text x="28" y="168" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10.5">POLYCTF // ID: netbsd-pax</text>
 </svg>

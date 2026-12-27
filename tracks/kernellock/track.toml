@@ -1,9 +1,9 @@
 [track]
 id = "kernellock"
 codename = "KernelLock: Mitigações e ABI Binária"
-summary = "Analise um serviço de conformidade binária comparando proteções de memória (ASLR, RELRO, W^X) e políticas de sandbox por SO."
+summary = "Um serviço de conformidade binária promete certificar se cada executável cumpre as travas mínimas de memória e isolamento antes da homologação. Mas comparar ASLR, RELRO, W^X e sandboxes entre sete sistemas operacionais exige precisão cirúrgica: um único flag ignorado abre uma exceção silenciosa. Audite o avaliador e desmonte as suposições frágeis."
 version = "1.0"
-mode = "oneshot"
+mode = "challenge"
 difficulty = "hard"
 content_class = "evergreen"
 focus = ["os", "binary"]

@@ -12,13 +12,13 @@
 		runtime: { score: 0, solves: [], instances: [], attackbox: null },
 	};
 
-	/** Fetch tracks for a mode ("campaign" => non-oneshot) and memoize them. */
+	/** Fetch tracks for a mode ("campaign" => non-challenge) and memoize them. */
 	async function loadTracks(mode) {
 		const key = mode || "all";
-		const path = mode === "oneshot" ? "/api/tracks?mode=oneshot" : "/api/tracks";
+		const path = mode === "challenge" ? "/api/tracks?mode=challenge" : "/api/tracks";
 		const data = await apiGet(path);
 		let list = data.tracks || [];
-		if (mode === "campaign") list = list.filter((t) => t.mode !== "oneshot");
+		if (mode === "campaign") list = list.filter((t) => t.mode !== "challenge");
 		cache.osCatalog = Object.assign(cache.osCatalog, data.os_catalog || {});
 		cache.tracks[key] = list;
 		list.forEach((t) => {

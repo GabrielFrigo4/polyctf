@@ -1,11 +1,11 @@
 [track]
 id = "lpe-arena"
-codename = "Inside Wire"
+codename = "Inside Wire: Arena de Privilégio Local"
 version = "2.0"
 section = "vms"
 runtime = "qemu"
 style = "lpe"
-summary = "Trilha dedicada de escalacao de privilegio local nos 7 SOs comparando sudo, doas, RBAC/pfexec, capabilities e agendadores."
+summary = "Você já está dentro da máquina, mas ainda respira o ar fino de um usuário comum. Em sete sistemas operacionais diferentes, a escada até o topo muda de nome: sudo, doas, RBAC/pfexec, capabilities, cron e binários especiais. Leia cada regra com olhos de auditor e descubra onde a delegação de poder deixou uma fresta aberta."
 supported_oses = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]
 
 mode = "track"

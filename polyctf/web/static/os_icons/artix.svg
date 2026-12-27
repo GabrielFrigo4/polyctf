@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Artix Linux">
-  <rect width="32" height="32" rx="6" fill="#081a24"/>
-  <polygon points="16,4.5 21.6,15.5 16,12.8 10.4,15.5" fill="#10a0cc"/>
-  <polygon points="9.2,17.8 15,15.4 12.2,22.2 5.2,25.5" fill="#10a0cc"/>
-  <polygon points="22.8,17.8 26.8,25.5 17.8,21.4 17,15.4" fill="#38bdf8"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet" fill="#10A0CC"><title>Artix Linux</title><path d="M12 0L7.873 8.462l11.358 6.363zM6.626 11.018L.295 24l18.788-7.762zm13.846 6.352l-5.926 3.402L23.706 24Z" fill="#10A0CC" /></svg>

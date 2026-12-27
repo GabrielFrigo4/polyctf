@@ -10,6 +10,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import tempfile
 import threading
 from datetime import datetime, timezone
@@ -30,10 +31,11 @@ from polyctf.core.catalog import (
 )
 from polyctf.core.engine import PolyCTFEngine
 from polyctf.core.importer import MAX_FILES, MAX_UNPACKED_BYTES, import_declarative_package
+from polyctf.core.lifecycle import apply_self_update, check_for_updates
 from polyctf.core.tracks import read_track_intro
 from polyctf.core.images import load_image_catalog
 from polyctf.core.security import PolyCTFSecurityError, ensure_loopback_host, ensure_within, validate_port
-from polyctf.web.daemon import clear_web_state, write_web_state
+from polyctf.web.daemon import clear_web_state, log_file_path, write_web_state
 
 DEFAULT_WEB_PORT = 7331
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -61,6 +63,7 @@ STATIC_FILES = frozenset(
         "router.js",
         "attackbox.js",
         "glossary_data.js",
+        "glossary_articles.js",
         "academy_data_core.js",
         "academy_data_m0.js",
         "academy_data_m1.js",
@@ -83,6 +86,8 @@ STATIC_FILES = frozenset(
         "ui_select_data.js",
         "ui_select.js",
         "ui_lobby.js",
+        "ui_almanac_data.js",
+        "ui_almanac_os_data.js",
         "ui_almanac_tabs.js",
         "ui_almanac.js",
         "ui_options_doctor.js",
@@ -275,21 +280,24 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
             "[Driver de VM / Aceleração / CPU]",
             f"  Driver de VM: {doctor.get('vm_runtime', doctor.get('default_runtime', 'desconhecido'))}",
             f"  QEMU: {doctor.get('qemu_binary', 'não encontrado')}",
-            f"  Aceleração: {doctor.get('accel', 'desconhecido')} ({doctor.get('accel_detail', '')})",
-            f"  CPU: {doctor.get('cpu_model', doctor.get('cpus', 'desconhecido'))}",
+            f"  Aceleração: {doctor.get('accel', 'desconhecido')}",
+            f"  CPU: {doctor.get('cpu_model', 'desconhecido')}",
+            f"  CPU ISA: {(doctor.get('cpu_isa') or {}).get('isa_level', (doctor.get('cpu_isa') or {}).get('level', 'desconhecido'))}",
             "",
             "[UEFI / Seed ISO]",
-            f"  UEFI/OVMF: {doctor.get('uefi_firmware', doctor.get('uefi', 'não detectado'))}",
-            f"  Backend ISO: {doctor.get('iso_backend', doctor.get('iso_tool', 'não detectado'))}",
+            f"  UEFI/OVMF: {doctor.get('ovmf_path') or 'não detectado'}",
+            f"  Backend ISO: {doctor.get('iso_builder') or 'não detectado'}",
             "",
             "[Runtimes e Ferramentas Detectadas]",
         ]
-        runtimes = doctor.get("container_runtimes", {})
+        runtimes = doctor.get("runtimes", {})
         if isinstance(runtimes, dict) and runtimes:
             for name, available in sorted(runtimes.items()):
                 lines.append(f"  - {name}: {'disponível' if available else 'ausente'}")
         else:
-            lines.append("  - nenhum runtime de contêiner detectado")
+            lines.append("  - nenhum runtime de host detectado")
+        if doctor.get("isa_warning"):
+            lines.append(f"  [AVISO ISA] {doctor['isa_warning']}")
         tools = doctor.get("tools", {})
         if isinstance(tools, dict) and tools:
             for name, val in sorted(tools.items()):
@@ -358,6 +366,27 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         if path.startswith("/") and path.lstrip("/") in STATIC_FILES:
             self._send_static(path.lstrip("/"))
             return
+        if path.startswith("/art/"):
+            art_name = path[len("/art/"):]
+            if not re.match(r"^[a-z0-9_-]+\.(webp|svg)$", art_name):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid art asset"})
+                return
+            art_dir = (STATIC_DIR / "art").resolve()
+            target = (art_dir / art_name).resolve()
+            if not target.is_relative_to(art_dir) or not target.is_file():
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Art asset not found"})
+                return
+            data = target.read_bytes()
+            ctype = "image/webp" if art_name.endswith(".webp") else "image/svg+xml"
+            self.send_response(int(HTTPStatus.OK))
+            self._send_security_headers()
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            if not getattr(self, "_head_only", False):
+                self.wfile.write(data)
+            return
         if path.startswith("/os_icons/") and path.endswith(".svg"):
             os_id = path[len("/os_icons/") : -len(".svg")]
             if not SAFE_OS_ID_RE.match(os_id):
@@ -381,7 +410,7 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
         try:
             if path.startswith("/api/academy/article/"):
                 art_id = path[len("/api/academy/article/"):].strip("/")
-                if art_id not in ACADEMY_ARTICLES:
+                if not re.fullmatch(r"[a-z0-9_-]+", art_id):
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Article not found"})
                     return
                 art_path = (ARTICLES_DIR / f"{art_id}.md").resolve()
@@ -408,6 +437,9 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                         "version": __version__,
                     },
                 )
+                return
+            if path == "/api/system/update-check":
+                self._send_json(HTTPStatus.OK, check_for_updates())
                 return
             if path == "/api/doctor":
                 self._send_json(HTTPStatus.OK, self.server.engine.run_doctor())
@@ -674,6 +706,29 @@ class PolyCTFHandler(BaseHTTPRequestHandler):
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
             body = self._read_json_body()
+            if path == "/api/system/clean":
+                self._send_json(HTTPStatus.OK, self.server.engine.clean(runtime_log=log_file_path()))
+                return
+            if path == "/api/system/distclean":
+                if body.get("confirm") is not True:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"ok": False, "error": "Confirmação explícita obrigatória ({'confirm': true})."},
+                    )
+                    return
+                self._send_json(HTTPStatus.OK, self.server.engine.distclean())
+                return
+            if path == "/api/system/update":
+                code, payload = apply_self_update()
+                self._send_json(HTTPStatus(code), payload)
+                if code == 200 and payload.get("restarting"):
+                    def _restart() -> None:
+                        os.execv(sys.executable, [sys.executable, *sys.argv])
+
+                    timer = threading.Timer(0.5, _restart)
+                    timer.daemon = True
+                    timer.start()
+                return
             if path == "/api/doctor/smoke":
                 timeout = float(body.get("timeout_sec", 5.0))
                 self._send_json(HTTPStatus.OK, self.server.engine.run_doctor_smoke(timeout_sec=timeout))

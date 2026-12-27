@@ -4,12 +4,12 @@ id = "pilot-01"
 difficulty = "medium"
 content_class = "evergreen"
 focus = ["fullstack"]
-codename = "Operation Meridian"
+codename = "Operation Meridian: Piloto Multi-SO"
 version = "2.0"
 section = "vms"
 runtime = "qemu"
 style = "classic"
-summary = "Trilha piloto multi-SO comparando servicos, controle de acesso e mitigacoes de memoria entre os 7 sistemas operacionais."
+summary = "O portal Meridian é a primeira travessia completa do PolyCTF: uma operação multi-SO que coloca web, serviços de sistema e binário C11 na mesma bancada comparativa. Entre sete sistemas operacionais, os princípios de segurança permanecem firmes, mas os instrumentos mudam de nome a cada fronteira. Execute o reconhecimento metódico e valide cada camada."
 supported_oses = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]
 
 [infra]

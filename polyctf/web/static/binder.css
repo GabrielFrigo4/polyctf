@@ -76,18 +76,23 @@
 
 .track-cover-thumb {
 	width: 100%;
-	height: 112px;
-	object-fit: cover;
+	aspect-ratio: 16 / 5;
+	height: auto;
+	object-fit: contain;
+	display: block;
 	border-radius: var(--radius);
 	border: 1px solid var(--border);
 	margin-bottom: 10px;
-	background: var(--code-bg);
+	background: var(--panel-alt, #111827);
 }
 
 .dossier-cover {
 	width: 100%;
-	max-height: 180px;
-	object-fit: cover;
+	height: auto;
+	aspect-ratio: 16 / 9;
+	max-height: 320px;
+	object-fit: contain;
+	object-position: center;
 	border-radius: var(--radius);
 	border: 1px solid var(--border);
 	margin-bottom: 12px;
@@ -102,18 +107,88 @@
 	gap: 8px;
 	flex-wrap: wrap;
 	margin: 8px 0;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .os-icon-sm {
+	display: inline-block;
 	width: 18px;
 	height: 18px;
-	vertical-align: middle;
+	object-fit: contain;
+	flex-shrink: 0;
+	vertical-align: -0.18em;
+	margin-right: 8px;
+	aspect-ratio: 1 / 1;
+}
+
+.os-icon-row .os-icon,
+.os-icon-row .os-ico,
+.os-icon-row .os-icon-sm,
+.os-icon-row img[src*="os_icons"] {
+	margin-right: 0;
 }
 
 .pill-sha {
 	font-family: var(--mono);
 	border-color: var(--ok);
 	color: var(--ok);
+}
+
+.binder-tabs {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+	gap: 6px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid var(--border);
+}
+
+.binder-tabs .tab-btn,
+.binder-tabs .btn {
+	width: 100%;
+	padding: 6px 8px;
+	font-size: 0.78rem;
+	line-height: 1.2;
+	text-align: center;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.binder-page {
+	padding-top: 10px;
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	text-align: justify;
+	hyphens: auto;
+}
+
+.binder-page pre,
+.leak-viewer pre {
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.intel-card {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.intel-body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+
+.leak-viewer {
+	margin-top: 8px;
+	min-width: 0;
+	max-width: 100%;
+	overflow-x: auto;
 }
 
 .checklist {
@@ -123,6 +198,8 @@
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .checklist-item {
@@ -130,6 +207,9 @@
 	background: var(--panel-alt);
 	border: 1px solid var(--border);
 	border-radius: var(--radius);
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 }
 
 .field-notes-area {
@@ -147,7 +227,9 @@
 
 .audio-controls-grid {
 	display: grid;
-	gap: 10px;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 12px;
+	align-items: center;
 }
 
 .audio-row {
@@ -160,5 +242,123 @@
 @media (prefers-reduced-motion: reduce) {
 	.binder-stamp {
 		animation: none;
+	}
+}
+
+
+/* Tactile Field Binder Art & Hero Banners */
+.binder-shell {
+	background-image:
+		linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, transparent), color-mix(in srgb, var(--panel) 96%, transparent)),
+		url("/art/binder_paper.webp");
+	background-size: auto, 320px 320px;
+	background-repeat: no-repeat, repeat;
+	padding-left: calc(var(--pad, 16px) + 18px);
+}
+
+.binder-shell::before {
+	content: "";
+	position: absolute;
+	top: 8px;
+	bottom: 8px;
+	left: 2px;
+	width: 18px;
+	background: url("/art/binder_rings.svg") repeat-y left center;
+	background-size: 18px 48px;
+	pointer-events: none;
+	opacity: 0.72;
+}
+
+.binder-stamp {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 148px;
+	height: 52px;
+	padding: 0 8px;
+	border: 1px dashed var(--border);
+	border-radius: 4px;
+	box-shadow: none;
+	font-size: 0;
+	line-height: 0;
+	color: transparent;
+	background-color: color-mix(in srgb, var(--panel-alt) 55%, transparent);
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: contain;
+	filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
+}
+
+.binder-stamp.stamp-secret {
+	border-color: transparent;
+	background-color: transparent;
+	background-image: url("/art/stamp_classified.svg");
+}
+
+.binder-stamp.stamp-active {
+	border-color: transparent;
+	background-color: transparent;
+	background-image: url("/art/stamp_lab_active.svg");
+}
+
+.binder-stamp.stamp-compromised {
+	border-color: transparent;
+	background-color: transparent;
+	background-image: url("/art/stamp_pwned.svg");
+}
+
+.binder-stamp.stamp-done {
+	border-color: transparent;
+	background-color: transparent;
+	background-image: url("/art/stamp_cleared.svg");
+}
+
+.binder-stamp.stamp-locked {
+	border-color: transparent;
+	background-color: transparent;
+	background-image: url("/art/stamp_locked.svg");
+}
+
+.screen-almanac .screen-header,
+.screen-academy .screen-header,
+.lobby-hero-card,
+.screen-lobby .screen-header {
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--radius);
+	padding: 18px 20px;
+	border: 1px solid var(--border);
+	background-size: cover;
+	background-position: center;
+}
+
+.screen-lobby .screen-header,
+.lobby-hero-card {
+	background-image:
+		linear-gradient(90deg, color-mix(in srgb, var(--bg) 88%, transparent) 0%, color-mix(in srgb, var(--bg) 55%, transparent) 100%),
+		url("/art/banner_lobby.webp");
+}
+
+.screen-almanac .screen-header {
+	background-image:
+		linear-gradient(90deg, color-mix(in srgb, var(--bg) 90%, transparent) 0%, color-mix(in srgb, var(--bg) 58%, transparent) 100%),
+		url("/art/banner_almanac.webp");
+}
+
+.screen-academy .screen-header {
+	background-image:
+		linear-gradient(90deg, color-mix(in srgb, var(--bg) 90%, transparent) 0%, color-mix(in srgb, var(--bg) 58%, transparent) 100%),
+		url("/art/banner_academy.webp");
+}
+
+@media (min-width: 961px) {
+	.lobby-grid .binder-shell,
+	.ops-brief-grid .binder-shell {
+		max-height: calc(100vh - 132px);
+		overflow-y: auto;
+	}
+	.op-grid .binder-shell {
+		max-height: none;
+		overflow-y: visible;
 	}
 }

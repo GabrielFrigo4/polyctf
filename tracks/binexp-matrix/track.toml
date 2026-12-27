@@ -1,11 +1,11 @@
 [track]
 id = "binexp-matrix"
-codename = "Seven Kernels"
+codename = "BinExp Matrix: Sete Kernels em Chamas"
 version = "2.1"
 section = "binexp"
 runtime = "qemu"
 style = "binexp"
-summary = "Matriz Cross-OS de seguranca de memoria em C11 nos 7 SOs comparando ASLR, PIE, RELRO, NX/W^X, alocadores e sandboxes de syscall."
+summary = "O mesmo código em C11 compilado em sete sistemas operacionais distintos não gera sete destinos iguais. Entre canários de pilha, RETGUARD, ASLR agressivo, alocadores endurecidos e sandboxes de syscall, cada kernel conta uma história própria de defesa em profundidade. Mapeie a matriz comparativa e entenda o que realmente segura a linha quando a memória sangra."
 supported_oses = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]
 
 mode = "track"

@@ -1,4 +1,4 @@
-"""Tests for container runtime safety, engine WinSock env, AttackBox dry-run, and oneshot submit."""
+"""Tests for container runtime safety, engine WinSock env, AttackBox dry-run, and challenge submit."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from polyctf.core.security import PolyCTFSecurityError
 
 
 class TestContainersAndEngine(unittest.TestCase):
-    """Verify PCTF-02, PCTF-03, PCTF-W02, PCTF-W03, E2E-01, E2E-02, and oneshot submit."""
+    """Verify PCTF-02, PCTF-03, PCTF-W02, PCTF-W03, E2E-01, E2E-02, and challenge submit."""
 
     def test_bind_mount_posix_normpath_blocks_windows_and_posix_etc(self) -> None:
         for bad in ("/", "/etc", "/etc/shadow", "/tmp/../etc/passwd", "C:\\etc", "C:\\etc\\shadow", "C:\\"):
@@ -46,7 +46,7 @@ class TestContainersAndEngine(unittest.TestCase):
             self.assertEqual(ensure_incus_network("polyctf-net", run_fn=fake_net), "incusbr0")
             self.assertEqual(resolve_incus_image("debian", run_fn=fake_img), "images:debian/trixie")
 
-    def test_freebsd_prefers_shell_lxc_dispatcher_when_available(self) -> None:
+    def test_freebsd_uses_native_jail_without_shell_lxc_probing(self) -> None:
         spec = ContainerLaunchSpec(
             name="polyctf-demo-devuan",
             track_id="web-core",
@@ -55,10 +55,11 @@ class TestContainersAndEngine(unittest.TestCase):
             host_os="freebsd",
         )
         with mock.patch("polyctf.core.containers.detect_container_host", return_value="freebsd"), mock.patch(
-            "shutil.which", side_effect=lambda b: "/usr/local/bin/lxc" if b == "lxc" else None
+            "shutil.which", side_effect=lambda b: "/usr/sbin/jail" if b == "jail" else None
         ):
             cmd = build_container_cmd(spec, allow_system_containers=True)
-            self.assertEqual(cmd, ["lxc", "create", "polyctf-demo-devuan", "--distro", "devuan", "--none"])
+            self.assertEqual(cmd[0], "jail")
+            self.assertIn("name=polyctf-demo-devuan", cmd)
 
     def test_run_container_cmd_wraps_errors_cleanly(self) -> None:
         with mock.patch(

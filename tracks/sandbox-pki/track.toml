@@ -1,12 +1,12 @@
 [track]
 id = "sandbox-pki"
-codename = "Trust Vault"
+codename = "Trust Vault: PKI, mTLS e Containers Efêmeros"
 version = "2.0"
 section = "vms"
 runtime = "qemu"
 style = "sandbox-pki"
 ephemeral_containers = true
-summary = "Containers efemeros dentro das VMs (quando aplicavel) e auditoria de Crypto/PKI, mTLS e trust stores nos 7 SOs."
+summary = "Criptografia forte só protege até o primeiro certificado vencido ou raiz confiada por conveniência. Nesta trilha multi-SO, você audita trust stores, valida handshakes mTLS, inspeciona cadeias de emissão e revisa containers efêmeros que sobem e somem sem deixar rastro. Prove que a confiança está ancorada em matemática e política, não em hábito."
 supported_oses = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]
 
 mode = "track"

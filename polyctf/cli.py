@@ -34,7 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
     track_sub = p_track.add_subparsers(dest="track_cmd", required=True)
     p_list = track_sub.add_parser("list", help="List available tracks.")
     p_list.add_argument("--section", default=None)
-    p_list.add_argument("--mode", default=None, choices=("track", "oneshot"))
+    p_list.add_argument("--mode", default=None, choices=("track", "challenge"))
     p_list.add_argument("--os", dest="os_id", default=None)
     p_list.add_argument("--json", action="store_true", dest="as_json")
     p_show = track_sub.add_parser("show", help="Show detailed levels for a track.")
@@ -48,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_up.add_argument("--dry-run", action="store_true")
     p_up.add_argument("--ram", type=int, default=1024)
     p_up.add_argument("--cpus", type=int, default=2)
-    p_up.add_argument("--runtime", default=None, choices=("qemu", "bhyve", "vmm", "incus", "jail", "zone"))
+    p_up.add_argument("--runtime", default=None, choices=("qemu", "bhyve", "vmm", "incus", "jail", "zone", "podman"))
     p_up.add_argument("--allow-system-containers", action="store_true")
 
     p_down = sub.add_parser("down", help="Stop a running track VM or container.")
@@ -60,7 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_reset.add_argument("track_id")
     p_reset.add_argument("--os", dest="os_id", required=True)
     p_reset.add_argument("--dry-run", action="store_true")
-    p_reset.add_argument("--runtime", default=None, choices=("qemu", "bhyve", "vmm", "incus", "jail", "zone"))
+    p_reset.add_argument("--runtime", default=None, choices=("qemu", "bhyve", "vmm", "incus", "jail", "zone", "podman"))
     p_reset.add_argument("--allow-system-containers", action="store_true")
 
     p_ab = sub.add_parser("attackbox", help="Manage the isolated AttackBox machine.")
@@ -93,17 +93,29 @@ def build_parser() -> argparse.ArgumentParser:
     p_web.add_argument("--port", type=int, default=DEFAULT_WEB_PORT)
     p_web.add_argument("--bg", action="store_true", help="Run Web UI in background without holding the terminal.")
     p_web.add_argument("--open", action="store_true", dest="open_browser", help="Open Web UI in default browser.")
-    p_web.add_argument("--no-open", action="store_true", dest="no_open", help="Do not open browser automatically.")
+    p_web.add_argument("--no-open", "--no-browser", action="store_true", dest="no_open", help="Do not open browser automatically.")
     p_web.add_argument("--status", action="store_true", help="Check background Web UI status.")
     p_web.add_argument("--stop", action="store_true", help="Stop background Web UI server.")
     p_web.add_argument("--restart", action="store_true", help="Restart background Web UI server.")
     p_web.add_argument("--json", action="store_true", dest="as_json")
     p_web.add_argument("--_serve-bg", action="store_true", dest="serve_bg", help=argparse.SUPPRESS)
 
-    p_play = sub.add_parser("play", help="Launch PolyCTF Web UI in background and open the browser.")
+    p_play = sub.add_parser("play", help="Launch or manage PolyCTF Web UI in background.")
     p_play.add_argument("--port", type=int, default=DEFAULT_WEB_PORT)
-    p_play.add_argument("--no-open", action="store_true", dest="no_open")
+    p_play.add_argument("--no-open", "--no-browser", action="store_true", dest="no_open")
+    p_play.add_argument("--status", action="store_true", help="Check background Web UI status.")
+    p_play.add_argument("--stop", action="store_true", help="Stop background Web UI server.")
+    p_play.add_argument("--restart", action="store_true", help="Restart background Web UI server.")
     p_play.add_argument("--json", action="store_true", dest="as_json")
+
+    p_clean = sub.add_parser("clean", help="Remove logs, temp artifacts, and caches (preserves progress).")
+    p_clean.add_argument("--json", action="store_true", dest="as_json")
+
+    p_distclean = sub.add_parser(
+        "distclean", help="Completely wipe POLYCTF_STATE_DIR and caches (irreversible)."
+    )
+    p_distclean.add_argument("--yes", "--force", action="store_true", dest="yes", help="Skip confirmation prompt.")
+    p_distclean.add_argument("--json", action="store_true", dest="as_json")
     return parser
 
 
@@ -250,13 +262,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0 if res["passed"] else 1
 
         if args.command == "play":
+            if args.status:
+                st = web_status()
+                if args.as_json:
+                    _print_json(st)
+                elif st.get("running"):
+                    print(f"[RUNNING] {st['url']} (PID {st.get('pid')}, v{st.get('version')})")
+                else:
+                    print(f"[{str(st.get('status', 'stopped')).upper()}] PolyCTF não está rodando.")
+                return 0
+            if args.stop:
+                res = stop_web_daemon()
+                if args.as_json:
+                    _print_json(res)
+                else:
+                    print("PolyCTF encerrado." if res.get("stopped") else "PolyCTF já estava parado.")
+                return 0
+            if args.restart:
+                stop_web_daemon()
             res = start_web_daemon(port=args.port, open_browser=not args.no_open)
             if args.as_json:
                 _print_json(res)
             else:
                 tag = "já ativo" if res.get("reused") else "iniciado em segundo plano"
                 print(f"PolyCTF {tag}: {res['url']} (PID {res.get('pid')})")
-                print("Use o botão Sair no menu ou 'polyctf web --stop' para encerrar.")
+                print("Use o botão Sair no menu ou 'polyctf play --stop' para encerrar.")
             return 0
 
         if args.command == "web":
@@ -301,6 +331,42 @@ def main(argv: Sequence[str] | None = None) -> int:
                 record_state=True,
                 open_browser=args.open_browser and not args.no_open,
             )
+            return 0
+
+        if args.command == "clean":
+            from polyctf.web.daemon import log_file_path
+
+            res = engine.clean(runtime_log=log_file_path())
+            if args.as_json:
+                _print_json(res)
+            else:
+                print(
+                    f"Clean concluído: {len(res['removed_paths'])} item(ns) removido(s), "
+                    f"{res['bytes_freed']} bytes liberados."
+                )
+            return 0
+
+        if args.command == "distclean":
+            if not args.yes:
+                prompt = (
+                    f"Isso apagará TODO o estado ({engine.state_dir}) e caches ({engine.cache_dir}). "
+                    "Continuar? [s/N]: "
+                )
+                try:
+                    answer = input(prompt).strip().lower()
+                except EOFError:
+                    answer = ""
+                if answer not in ("s", "sim", "y", "yes"):
+                    print("Operação cancelada.", file=sys.stderr)
+                    return 1
+            res = engine.distclean()
+            if args.as_json:
+                _print_json(res)
+            else:
+                print(
+                    f"Distclean concluído: {len(res['removed_paths'])} diretório(s) removido(s), "
+                    f"{res['bytes_freed']} bytes liberados."
+                )
             return 0
     except (PolyCTFSecurityError, KeyError, FileNotFoundError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

@@ -118,8 +118,8 @@ class TestStateAndHypervisor(unittest.TestCase):
         self.assertEqual(hypervisor.detect_qemu_binary("arm64"), "qemu-system-aarch64")
         self.assertEqual(hypervisor.detect_qemu_binary("riscv64"), "qemu-system-riscv64")
 
-    def test_doctor_probes_windows_whpx_and_wsl_without_hyperv(self) -> None:
-        """On Windows, doctor reports QEMU+WHPX and WSL2 with zero Hyper-V/VirtualBox/VMware."""
+    def test_doctor_probes_windows_whpx_hyperv_and_wsl(self) -> None:
+        """On Windows, doctor probes QEMU+WHPX, Hyper-V, WSL2/wslc, Podman and Docker."""
         with (
             mock.patch.object(hypervisor.sys, "platform", "win32"),
             mock.patch.object(hypervisor.shutil, "which", side_effect=lambda b: f"/bin/{b}"),
@@ -133,12 +133,31 @@ class TestStateAndHypervisor(unittest.TestCase):
         self.assertTrue(info["windows_virtualization"]["whpx_dll_present"])
         self.assertTrue(info["windows_virtualization"]["whpx_qemu_compiled"])
         self.assertTrue(info["windows_virtualization"]["wsl_available"])
-        self.assertNotIn("hyperv_installed", info["windows_virtualization"])
-        self.assertNotIn("hyperv", info["runtimes"])
+        for tool in ("whpx", "hyperv", "wsl", "wslc", "podman", "docker"):
+            self.assertIn(tool, info["runtimes"], tool)
+
+    def test_doctor_probes_illumos_bhyve_and_zones(self) -> None:
+        """On illumos/OmniOS, doctor uses native bhyve branded zones instead of Linux KVM."""
+        present = {"bhyve", "zoneadm", "zadm"}
+        with (
+            mock.patch.object(hypervisor.sys, "platform", "sunos5"),
+            mock.patch.object(
+                hypervisor.shutil,
+                "which",
+                side_effect=lambda b: f"/usr/sbin/{b}" if b in present else None,
+            ),
+        ):
+            info = hypervisor.doctor()
+        self.assertEqual(info["vm_driver"], "bhyve")
+        self.assertEqual(info["vm_runtime"], "bhyve")
+        self.assertEqual(info["accel"], "bhyve")
+        self.assertTrue(info["ready"])
+        for tool in ("bhyve", "zoneadm", "zadm"):
+            self.assertTrue(info["runtimes"][tool], tool)
 
     def test_doctor_probes_freebsd_bhyve_only(self) -> None:
-        """On FreeBSD, doctor enforces bhyve as sole VM driver and rejects QEMU."""
-        present = {"bhyve", "bastille", "lxc", "fbc"}
+        """On FreeBSD, doctor enforces bhyve and host-relevant jail/bastille runtimes without shell functions."""
+        present = {"bhyve", "bastille", "jail"}
         with (
             mock.patch.object(hypervisor.sys, "platform", "freebsd15"),
             mock.patch.object(
@@ -152,8 +171,10 @@ class TestStateAndHypervisor(unittest.TestCase):
         self.assertEqual(info["vm_runtime"], "bhyve")
         self.assertEqual(info["accel"], "bhyve")
         self.assertTrue(info["ready"])
-        for tool in ("bhyve", "bastille", "lxc", "fbc"):
+        for tool in ("bhyve", "bastille", "jail"):
             self.assertTrue(info["runtimes"][tool], tool)
+        self.assertNotIn("lxc", info["runtimes"])
+        self.assertNotIn("fbc", info["runtimes"])
 
     def test_ensure_unix_socket_dir_applies_0700(self) -> None:
         """The socket parent directory is created owner-only on POSIX."""

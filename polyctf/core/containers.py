@@ -51,10 +51,133 @@ def detect_container_host() -> str:
     return "unknown"
 
 
+@dataclass(frozen=True)
+class HostSpec:
+    """Canonical host virtualization and container specification."""
+
+    vm_driver: str
+    vm_runtime: str
+    runtimes: tuple[str, ...]
+    probe_bins: tuple[str, ...]
+    support_tier: str
+
+
+HOST_TIER_LABELS: dict[str, str] = {
+    "class1_hardware": "Host Classe 1 (Hardware: Windows, Linux, FreeBSD)",
+    "class2_vm_only": "Host Classe 2 (Uso em VM: macOS, OpenBSD, NetBSD, illumos)",
+}
+
+HOST_SPECS: dict[str, HostSpec] = {
+    "linux": HostSpec(
+        vm_driver="qemu-kvm",
+        vm_runtime="qemu",
+        runtimes=("kvm", "qemu-kvm", "incus", "podman", "docker"),
+        probe_bins=("incus", "podman", "docker"),
+        support_tier="class1_hardware",
+    ),
+    "freebsd": HostSpec(
+        vm_driver="bhyve",
+        vm_runtime="bhyve",
+        runtimes=("bhyve", "linuxulator", "jail", "bastille", "ocijail", "podman", "dockerbox"),
+        probe_bins=("bhyve", "bastille", "jail", "podman", "ocijail", "dockerbox"),
+        support_tier="class1_hardware",
+    ),
+    "openbsd": HostSpec(
+        vm_driver="vmm",
+        vm_runtime="vmm",
+        runtimes=("vmm",),
+        probe_bins=("vmctl",),
+        support_tier="class2_vm_only",
+    ),
+    "netbsd": HostSpec(
+        vm_driver="qemu-nvmm",
+        vm_runtime="qemu",
+        runtimes=("nvmm", "qemu-nvmm"),
+        probe_bins=(),
+        support_tier="class2_vm_only",
+    ),
+    "illumos": HostSpec(
+        vm_driver="bhyve",
+        vm_runtime="bhyve",
+        runtimes=("bhyve", "zoneadm", "zadm", "lx"),
+        probe_bins=("bhyve", "zoneadm", "zadm"),
+        support_tier="class2_vm_only",
+    ),
+    "windows": HostSpec(
+        vm_driver="qemu-whpx",
+        vm_runtime="qemu",
+        runtimes=("whpx", "qemu-whpx", "hyperv", "wsl", "wslc", "podman", "docker"),
+        probe_bins=("wsl", "wslc", "podman", "docker"),
+        support_tier="class1_hardware",
+    ),
+    "darwin": HostSpec(
+        vm_driver="qemu-hvf",
+        vm_runtime="qemu",
+        runtimes=("hvf", "qemu-hvf", "vfkit", "podman", "docker"),
+        probe_bins=("podman", "docker", "vfkit"),
+        support_tier="class2_vm_only",
+    ),
+}
+
+HOST_RUNTIMES: dict[str, tuple[str, ...]] = {
+    host: spec.runtimes for host, spec in HOST_SPECS.items()
+}
+
+ALL_HOST_RUNTIME_KEYS: tuple[str, ...] = tuple(
+    dict.fromkeys(rt for spec in HOST_SPECS.values() for rt in spec.runtimes)
+)
+
+_PROBE_BINARIES: tuple[str, ...] = tuple(
+    dict.fromkeys(bin_name for spec in HOST_SPECS.values() for bin_name in spec.probe_bins)
+)
+
+
+def _probe_freebsd_linuxulator() -> bool:
+    if Path("/compat/linux").is_dir():
+        return True
+    if not shutil.which("kldstat"):
+        return False
+    try:
+        res = subprocess.run(
+            ["kldstat"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        out = (res.stdout or "").lower()
+        return any(mod in out for mod in ("linux64.ko", "linux.ko", "linux_common.ko"))
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def probe_container_runtimes() -> dict[str, Any]:
-    """Probe available system and OCI container CLI binaries on PATH."""
-    binaries = ("incus", "bastille", "jail", "zoneadm", "zadm", "podman", "docker", "lxc")
-    return {name: bool(shutil.which(name)) for name in binaries}
+    """Probe available native, OCI, and hardware-accelerated virtualization runtimes."""
+    found: dict[str, Any] = {name: bool(shutil.which(name)) for name in _PROBE_BINARIES}
+    found["hyperv"] = bool(shutil.which("vmms") or Path(os.environ.get("WINDIR", r"C:\Windows"), "System32", "vmms.exe").is_file())
+    found["lx"] = Path("/usr/lib/brand/lx").is_dir()
+    found["linuxulator"] = _probe_freebsd_linuxulator() if sys.platform.lower().startswith("freebsd") else False
+    return found
+
+
+def partition_runtimes_by_host(
+    runtimes: dict[str, Any], host_os: str
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Split a probed runtime dict into (host_relevant, other_host_runtimes) preserving HOST_SPECS order."""
+    host_order = HOST_RUNTIMES.get(host_os, ())
+    allowed = set(host_order)
+    host_map: dict[str, Any] = {name: runtimes[name] for name in host_order if name in runtimes}
+    other_map: dict[str, Any] = {
+        name: runtimes[name]
+        for name in ALL_HOST_RUNTIME_KEYS
+        if name not in allowed and name in runtimes
+    }
+    for name, avail in runtimes.items():
+        if name in allowed:
+            host_map.setdefault(name, avail)
+        else:
+            other_map.setdefault(name, avail)
+    return host_map, other_map
 
 
 def _normalize_mount_source(src_raw: str) -> str:
@@ -62,8 +185,6 @@ def _normalize_mount_source(src_raw: str) -> str:
     cleaned = src_raw.strip().replace("\\", "/")
     if re.match(r"^[A-Za-z]:($|/)", cleaned):
         cleaned = cleaned[2:] or "/"
-    if not cleaned.startswith("/"):
-        return posixpath.normpath(cleaned)
     return posixpath.normpath(cleaned)
 
 
@@ -109,9 +230,10 @@ def _validate_bind_mount(mount_entry: str) -> None:
         home = Path(os.path.realpath(os.path.expanduser(home_env)))
         exact_only.append(home)
         tree_blocked.extend(home / sub for sub in _BLOCKED_HOME_SUBPATHS)
-    polyctf_home = os.environ.get("POLYCTF_HOME")
-    if polyctf_home:
-        tree_blocked.append(Path(os.path.realpath(os.path.expanduser(polyctf_home))))
+    for env_key in ("POLYCTF_STATE_DIR", "POLYCTF_HOME"):
+        state_env = os.environ.get(env_key)
+        if state_env:
+            tree_blocked.append(Path(os.path.realpath(os.path.expanduser(state_env))))
     if resolved in exact_only or any(_under(base) for base in tree_blocked):
         raise PolyCTFSecurityError(f"Dangerous bind mount blocked: {src_raw!r}")
 
@@ -266,12 +388,6 @@ def build_container_cmd(
         ]
 
     if runtime in ("jail", "bastille"):
-        if spec.host_os == "freebsd" and detect_container_host() == "freebsd":
-            if shutil.which("lxc"):
-                distro = "devuan" if os_id in ("debian", "devuan") else os_id
-                return ["lxc", "create", name, "--distro", distro, "--none"]
-            if shutil.which("fbc"):
-                return ["fbc", "create", name, "--none"]
         return [
             "jail",
             "-c",
@@ -281,6 +397,13 @@ def build_container_cmd(
             "enforce_statfs=2",
             "persist",
         ]
+
+    if runtime in ("podman", "docker"):
+        cmd = [runtime, "run", "-d", "--name", name, "--hostname", name]
+        for guest_port, host_port in sorted(spec.port_forwards.items()):
+            cmd.extend(["-p", f"127.0.0.1:{host_port}:{guest_port}"])
+        cmd.extend([f"docker.io/library/{os_id}:latest", "sleep", "infinity"])
+        return cmd
 
     if runtime in ("zone", "lxzone", "zadm"):
         return [
@@ -300,9 +423,9 @@ def stop_container_cmd(runtime: str, name: str) -> list[str]:
     if rt == "incus":
         return ["incus", "stop", clean_name]
     if rt in ("jail", "bastille"):
-        if detect_container_host() == "freebsd" and shutil.which("lxc"):
-            return ["lxc", "destroy", clean_name, "--force"]
         return ["jail", "-r", clean_name]
+    if rt in ("podman", "docker"):
+        return [rt, "rm", "-f", clean_name]
     if rt in ("zone", "lxzone", "zadm"):
         return ["zoneadm", "-z", clean_name, "halt"]
     raise PolyCTFSecurityError(f"Unsupported system container runtime: {runtime!r}")

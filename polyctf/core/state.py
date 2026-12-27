@@ -50,7 +50,16 @@ CREATE TABLE IF NOT EXISTS imported_tracks (
     local_path TEXT NOT NULL,
     imported_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS os_health (
+    os_id TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
 """
+
+VALID_OS_HEALTH_STATUSES: frozenset[str] = frozenset({"ok", "error", "unsupported_isa"})
 
 SOLVES_MIGRATIONS = (
     ("runtime", "TEXT NOT NULL DEFAULT 'qemu'"),
@@ -66,17 +75,12 @@ INSTANCES_MIGRATIONS = (
 )
 
 
+from polyctf.core.paths import get_state_dir
+
+
 def get_data_dir() -> Path:
-    """Return the XDG-compliant PolyCTF data directory, honoring POLYCTF_HOME."""
-    override = os.environ.get("POLYCTF_HOME")
-    if override:
-        base = Path(override).expanduser()
-    else:
-        xdg = os.environ.get("XDG_DATA_HOME")
-        root = Path(xdg).expanduser() if xdg else Path.home() / ".local" / "share"
-        base = root / "polyctf"
-    base.mkdir(parents=True, exist_ok=True)
-    return base
+    """Return the XDG-compliant PolyCTF state directory (honoring POLYCTF_STATE_DIR / POLYCTF_HOME)."""
+    return get_state_dir()
 
 
 def _utc_now() -> str:
@@ -346,6 +350,57 @@ class StateStore:
                 """,
                 (clean_id, source_url, str(local_path), _utc_now()),
             )
+
+    def record_os_health(
+        self,
+        os_id: str,
+        status: str,
+        reason: str = "",
+        detail: str = "",
+    ) -> dict[str, Any]:
+        """Persist the latest health state ('ok', 'error', 'unsupported_isa') for an OS."""
+        clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
+        clean_status = status.strip().lower()
+        if clean_status not in VALID_OS_HEALTH_STATUSES:
+            raise ValueError(f"Unsupported os_health status: {status!r}")
+        now = _utc_now()
+        clean_reason = str(reason or "").strip()
+        clean_detail = str(detail or "").strip()
+        with self._session() as conn:
+            conn.execute(
+                """
+                INSERT INTO os_health (os_id, status, reason, detail, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(os_id) DO UPDATE SET
+                    status=excluded.status,
+                    reason=excluded.reason,
+                    detail=excluded.detail,
+                    updated_at=excluded.updated_at
+                """,
+                (clean_os, clean_status, clean_reason, clean_detail, now),
+            )
+        return {
+            "os_id": clean_os,
+            "status": clean_status,
+            "reason": clean_reason,
+            "detail": clean_detail,
+            "updated_at": now,
+        }
+
+    def get_os_health(self, os_id: str | None = None) -> dict[str, Any]:
+        """Return saved os_health entries keyed by os_id, or a single entry dict if os_id is given."""
+        with self._session() as conn:
+            if os_id is not None:
+                clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
+                row = conn.execute(
+                    "SELECT os_id, status, reason, detail, updated_at FROM os_health WHERE os_id = ?",
+                    (clean_os,),
+                ).fetchone()
+                return dict(row) if row else {}
+            rows = conn.execute(
+                "SELECT os_id, status, reason, detail, updated_at FROM os_health ORDER BY os_id"
+            ).fetchall()
+            return {normalize_os_id(str(row["os_id"])): dict(row) for row in rows}
 
     @staticmethod
     def _decode_instance(row: sqlite3.Row) -> dict[str, Any]:

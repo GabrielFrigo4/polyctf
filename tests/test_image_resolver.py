@@ -84,7 +84,7 @@ class TestImageResolver(unittest.TestCase):
             with self.assertRaises(PolyCTFSecurityError):
                 decompress_xz(src, dest, max_bytes=1024)
             self.assertFalse(dest.exists())
-            self.assertFalse(dest.with_suffix(dest.suffix + ".part").exists())
+            self.assertEqual(list(Path(tmp).glob("*.part")), [])
 
 
 if __name__ == "__main__":

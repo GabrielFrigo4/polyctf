@@ -166,9 +166,9 @@ class TestWebAPI(unittest.TestCase):
         self.assertNotIn(b"hints-box", index)
         self.assertNotIn(b"<script>", index)
 
-    def test_oneshot_dossier_almanac_and_leaks_endpoints(self) -> None:
-        """Oneshot filter, dossier, almanac volume, leak JSON/SHA-256, icons, and cover respond."""
-        status, _, raw = self._request("GET", "/api/tracks?mode=oneshot")
+    def test_challenge_dossier_almanac_and_leaks_endpoints(self) -> None:
+        """Challenge filter, dossier, almanac volume, leak JSON/SHA-256, icons, and cover respond."""
+        status, _, raw = self._request("GET", "/api/tracks?mode=challenge")
         self.assertEqual(status, 200)
         ids = [t["id"] for t in json.loads(raw)["tracks"]]
         self.assertIn("ledgermind", ids)

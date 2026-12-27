@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -40,6 +41,8 @@ def render_attackbox_userdata(os_id: str, arena_ip: str = "10.77.0.2/24") -> str
     lines.extend(
         [
             "runcmd:",
+            "  - ['mkdir', '-p', '/opt/loot']",
+            '  - ["sh", "-c", "grep -q \x27 target$\x27 /etc/hosts 2>/dev/null || printf \x2710.77.0.10 target\\n\x27 >> /etc/hosts"]',
             f"  - ['sh', '-c', 'if command -v ip >/dev/null 2>&1; then ip addr add {ip_addr} dev eth1 2>/dev/null || true; ip link set eth1 up 2>/dev/null || true; fi']",
         ]
     )
@@ -57,7 +60,8 @@ def format_attackbox_commands(
     clean_port = validate_port(ssh_port, "ssh_port")
     clean_os = normalize_os_id(os_id)
     clean_name = validate_identifier(instance_name, "instance_name")
-    ssh_command = f"ssh -p {clean_port} {clean_os}@127.0.0.1"
+    null_hosts = "NUL" if os.name == "nt" else "/dev/null"
+    ssh_command = f"ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile={null_hosts} -p {clean_port} {clean_os}@127.0.0.1"
     rt = runtime.strip().lower()
     if mode.strip().lower() == "container":
         if rt == "incus":

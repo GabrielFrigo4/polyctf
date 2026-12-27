@@ -1,11 +1,11 @@
 [track]
 id = "blueteam-dfir"
-codename = "Silent Trace"
+codename = "Silent Trace: Crônica do Incidente"
 version = "2.0"
 section = "vms"
 runtime = "qemu"
 style = "blueteam-dfir"
-summary = "Incident response e forensics comparativo nos 7 SOs analisando journald/auditd, syslog/newsyslog, pflog e SMF."
+summary = "As luzes do painel não piscaram quando o invasor entrou, mas os discos raramente esquecem. Em sete famílias de sistemas operacionais, cada daemon deixou fragmentos espalhados entre journald, auditd, syslog, pflog e manifestos SMF. Reconstrua a linha do tempo, separe o ruído do sinal e entregue um laudo forense digno de resposta a incidentes."
 supported_oses = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]
 
 mode = "track"

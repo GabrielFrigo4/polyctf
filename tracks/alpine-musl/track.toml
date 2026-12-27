@@ -1,12 +1,12 @@
 [track]
 id = "alpine-musl"
-codename = "Minimalist Edge"
+codename = "Alpine Edge: Minimalismo sob Pressão"
 version = "2.1"
 section = "specialized"
 runtime = "qemu"
 primary_os = "alpine"
 style = "specialized"
-summary = "Trilha assinatura do Alpine Linux cobrindo musl libc, OpenRC, ash/BusyBox e su-exec."
+summary = "Em um nó de borda minúsculo que não admite excessos, cada megabyte e cada chamada de biblioteca carregam peso de produção. Quando o time trocou glibc por musl, OpenRC e BusyBox para ganhar velocidade, sutis diferenças de comportamento viraram pontos cegos de isolamento. Sua missão é auditar essa fortaleza enxuta antes que um atalho operacional vire brecha permanente."
 supported_oses = ["alpine"]
 
 mode = "track"

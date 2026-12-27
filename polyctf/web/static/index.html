@@ -12,33 +12,26 @@
 	</head>
 	<body>
 		<header id="topbar" class="topbar">
-			<a class="brand" href="#menu">
-				<span class="brand-dot" aria-hidden="true"></span>
-				<strong>PolyCTF</strong>
-				<span id="topbar-addr" class="badge">127.0.0.1</span>
-			</a>
+			<div class="topbar-left">
+				<a class="brand" href="#menu">
+					<span class="brand-dot" aria-hidden="true"></span>
+					<strong>POLYCTF</strong>
+				</a>
+				<span id="topbar-version" class="badge topbar-version" title="Versão instalada do PolyCTF" hidden></span>
+				<span id="topbar-addr" class="badge topbar-addr" hidden>127.0.0.1</span>
+				<button
+					id="home-topbar"
+					type="button"
+					class="btn btn-ghost"
+					aria-label="Voltar ao início"
+					title="Voltar ao menu principal"
+					hidden
+				>
+					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/></svg>
+					<span>Início</span>
+				</button>
+			</div>
 			<div class="topbar-actions">
-				<button
-					id="sfx-toggle"
-					type="button"
-					class="btn btn-ghost"
-					aria-label="Alternar efeitos sonoros"
-					title="Ligar/mutar efeitos sonoros (SFX)"
-				>
-					SFX
-				</button>
-				<button
-					id="ambient-toggle"
-					type="button"
-					class="btn btn-ghost"
-					aria-label="Alternar áudio ambiente"
-					title="Ligar/mutar áudio ambiente"
-				>
-					Ambiente
-				</button>
-				<button id="attackbox-toggle" type="button" class="btn" hidden>
-					AttackBox
-				</button>
 				<button
 					id="doctor-pill"
 					type="button"
@@ -47,6 +40,25 @@
 				>
 					Diagnóstico: verificando...
 				</button>
+				<span class="topbar-sep" aria-hidden="true"></span>
+				<button
+					id="sfx-toggle"
+					type="button"
+					class="btn btn-ghost btn-icon"
+					aria-label="Alternar efeitos sonoros"
+					title="Ligar/mutar efeitos sonoros (SFX)"
+				>
+					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h4l5-4v12l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.8 6a8.5 8.5 0 0 1 0 12"/></svg>
+				</button>
+				<button
+					id="ambient-toggle"
+					type="button"
+					class="btn btn-ghost btn-icon"
+					aria-label="Alternar áudio ambiente"
+					title="Ligar/mutar áudio ambiente"
+				>
+					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>
+				</button>
 				<button id="shutdown-topbar" type="button" class="btn btn-ghost">
 					Encerrar
 				</button>
@@ -54,41 +66,6 @@
 		</header>
 
 		<div id="error-banner" class="error-banner" role="alert" hidden></div>
-
-		<section id="attackbox-panel" class="card attackbox-drawer" hidden>
-			<div class="row-between wrap">
-				<div>
-					<h2>AttackBox Isolada</h2>
-					<span id="ab-status-pill" class="pill">Parada</span>
-				</div>
-				<div class="vm-controls">
-					<select
-						id="ab-os-select"
-						class="select select-compact"
-						aria-label="Sistema operacional da AttackBox"
-					></select>
-					<select
-						id="ab-mode-select"
-						class="select select-compact"
-						aria-label="Modo da AttackBox"
-					>
-						<option value="vm">Máquina Virtual</option>
-						<option value="container">Container</option>
-					</select>
-					<label class="toggle">
-						<input id="ab-dry-run" type="checkbox" checked />
-						<span>Simulação</span>
-					</label>
-					<button id="ab-up-btn" type="button" class="btn btn-primary">Subir</button>
-					<button id="ab-down-btn" type="button" class="btn">Parar</button>
-					<button id="ab-copy-ssh" type="button" class="btn">Copiar SSH</button>
-					<button id="ab-close-btn" type="button" class="btn btn-ghost">
-						Fechar
-					</button>
-				</div>
-			</div>
-			<div id="ab-details" class="vm-details muted">Nenhuma AttackBox ativa.</div>
-		</section>
 
 		<main id="screen-root" class="screen-root"></main>
 
@@ -106,6 +83,7 @@
 		<script src="/router.js" defer></script>
 		<script src="/attackbox.js" defer></script>
 		<script src="/glossary_data.js" defer></script>
+		<script src="/glossary_articles.js" defer></script>
 		<script src="/academy_data_core.js" defer></script>
 		<script src="/academy_data_m0.js" defer></script>
 		<script src="/academy_data_m1.js" defer></script>
@@ -131,6 +109,8 @@
 		<script src="/ui_ops_dossier.js" defer></script>
 		<script src="/ui_ops_tabs.js" defer></script>
 		<script src="/ui_ops_intel.js" defer></script>
+		<script src="/ui_almanac_data.js" defer></script>
+		<script src="/ui_almanac_os_data.js" defer></script>
 		<script src="/ui_almanac_tabs.js" defer></script>
 		<script src="/ui_almanac.js" defer></script>
 		<script src="/ui_options_doctor.js" defer></script>

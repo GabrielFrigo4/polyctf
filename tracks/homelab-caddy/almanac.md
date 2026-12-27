@@ -1,4 +1,89 @@
-# Almanaque — HomeLab Caddy
+# Almanaque Técnico: HomeLab Caddy: Fronteira do Proxy Reverso
 
-- **Proxy reverso**: sempre sobrescreva cabecalhos `X-Forwarded-*` na borda e restrinja proxies confiaveis no backend.
-- **Metricas**: mantenha endpoints de diagnostico apenas em loopback ou autenticados por token forte.
+> **Manual de Referência Sem Spoilers**
+> **Trilha:** `homelab-caddy` | **Foco:** `frontend, backend, network` | **Porta de Referência:** `8520`
+
+## 1. Fundamentos Conceituais
+
+Este Almanaque reúne os conceitos, comandos de diagnóstico e boas práticas de defesa necessários para investigar **HomeLab Caddy: Fronteira do Proxy Reverso** com autonomia, sem entregar respostas prontas ou a localização direta da flag.
+
+Pontos centrais a observar neste domínio:
+
+- Cabeçalhos de encaminhamento (`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Real-IP`, `Host`).
+- Roteamento e exposição acidental de rotas administrativas ou `/metrics`.
+- Confiança cega do backend Node.js em cabeçalhos definidos pelo cliente.
+- Configuração do bloco `Caddyfile` e sanitização de prefixos de caminho.
+
+A regra de ouro em qualquer auditoria de sistemas ou aplicações é separar **autenticação** (quem diz ser o chamador), **autorização** (o que o servidor realmente permite), **integridade** (se o dado foi alterado no caminho) e **isolamento** (qual é o raio de impacto caso algo falhe).
+
+## 2. Referência de Comandos Multi-OS
+
+Use os comandos abaixo como ponto de partida para reconhecimento, leitura de estado e coleta de evidências conforme o sistema operacional da sua estação ou alvo.
+
+### Linux / BSD (curl)
+
+```sh
+curl -sS -i http://127.0.0.1:8520/
+curl -sS -H 'X-Forwarded-For: 127.0.0.1' http://127.0.0.1:8520/
+```
+
+### Devuan / SysVinit
+
+```sh
+service --status-all 2>/dev/null || true
+```
+
+### Windows (PowerShell)
+
+```sh
+curl.exe -sS -i http://127.0.0.1:8520/health
+```
+
+## 3. Heurísticas de Diagnóstico Rápido
+
+1. **Inspecione sempre a resposta completa antes de filtrar:** cabeçalhos HTTP, códigos de status, mensagens de erro e atributos ausentes costumam carregar pistas mais valiosas que apenas o corpo visual.
+2. **Compare baseline vs variação:** salve a primeira saída limpa e altere apenas um parâmetro por vez para isolar o efeito real.
+3. **Verifique o contexto de execução:** permissões de arquivo, usuário efetivo, diretório atual e variáveis de ambiente explicam grande parte das falhas silenciosas em ambientes Unix.
+4. **Confirme se o problema é fail-open ou fail-closed:** quando um cabeçalho, política ou parâmetro falta ou vem malformado, o serviço recusa a ação com segurança ou libera por engano?
+
+## 4. Armadilhas Comuns a Evitar
+
+- Assumir que validações visuais no navegador (campos ocultos, botões desabilitados, rotas fora do menu) impedem chamadas diretas ao servidor.
+- Confiar em variáveis de ambiente, cabeçalhos `X-Forwarded-*` ou parâmetros de query sem canonicalização e verificação de origem.
+- Testar apenas caminhos felizes e ignorar códigos `400`, `401`, `403`, `405` e `500`, que revelam transições internas de controle.
+- Aplicar correções cosméticas (como desligar logs ou modos de proteção) em vez de corrigir a causa raiz.
+
+## 5. Guia de Remediação e Endurecimento
+
+Depois de comprovar tecnicamente o comportamento do laboratório, compare sua análise com estas diretrizes de defesa:
+
+- Sobrescreva cabeçalhos `X-Forwarded-*` na borda do proxy e configure o backend para confiar apenas no IP do proxy.
+- Bloqueie rotas `/admin`, `/metrics` e `/debug` no listener externo, restringindo-as a interface local ou VPN.
+- Mantenha `trusted_proxies` explícito tanto no Caddy quanto na camada Node.js.
+
+## 6. Matriz de Diagnóstico por Camada
+
+| Camada              | Pergunta de Verificação                                               | Sinal de Saúde                                                   | Sinal de Risco                                                                 |
+| ------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Interface / Entrada | Todas as entradas passam por validação estrita no servidor?           | Allowlist explícita e rejeição `400`/`403`                       | Confiança em campos ocultos, cabeçalhos livres ou regex permissiva             |
+| Identidade e Sessão | A autorização deriva exclusivamente do estado verificado no servidor? | Token opaco ou assinatura forte com `HttpOnly`/`Secure`          | Permissões (`role`, `org_id`, `admin`) lidas direto do cliente                 |
+| Sistema Operacional | O processo roda com privilégio mínimo e isolamento nativo?            | Usuário dedicado, sandbox (`seccomp`/`pledge`/`Capsicum`/RBAC)   | Execução como `root`, diretórios graváveis globalmente ou `allow.*` amplo      |
+| Rede e Borda        | Apenas as portas e origens necessárias estão alcançáveis?             | Firewall default-deny e separação clara entre público e loopback | Proxies encaminhando cabeçalhos forjados ou rotas `/admin`/`/metrics` expostas |
+| Integridade e Logs  | Eventos críticos deixam trilha auditável e consistente?               | Logs em UTC com contexto suficiente para reconstruir ações       | Erros silenciosos, modo `debug` ativo ou metadados sensíveis em resposta       |
+
+## 7. Protocolo de Registro de Evidências
+
+Antes de encerrar a auditoria de `homelab-caddy`, organize suas anotações em quatro blocos curtos e reproduzíveis:
+
+1. **Identificação do alvo:** URL/porta (`8520`), família de SO observada, data/hora em UTC e comando base usado no reconhecimento.
+2. **Desvio observado:** requisição ou comando mínimo que demonstra a falha ou lacuna de endurecimento, acompanhado apenas do trecho relevante da resposta.
+3. **Impacto operacional:** explique o que um atacante sem privilégio conseguiria ler, alterar ou encadear a partir desse comportamento.
+4. **Correção verificável:** descreva a alteração exata de código, política ou configuração e qual teste de regressão confirma que o problema foi eliminado.
+
+## 8. Checklist Pós-Laboratório
+
+- [ ] Sei explicar em duas frases a causa raiz técnica desta trilha.
+- [ ] Consigo reproduzir o diagnóstico com um comando mínimo e determinístico.
+- [ ] Identifiquei ao menos uma medida preventiva estrutural e uma medida de detecção.
+- [ ] Comparei como o mecanismo de proteção muda entre diferentes sistemas operacionais quando aplicável.
+- [ ] Registrei impacto e correção verificável sem expor segredos fora do ambiente do laboratório.

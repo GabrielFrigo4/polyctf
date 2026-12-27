@@ -1,6 +1,6 @@
 [track]
 id = "fluabridge"
-codename = "FluaBridge"
+codename = "FluaBridge: Ponte Lua em FreeBSD Jail"
 version = "1.0"
 mode = "track"
 section = "containers"
@@ -12,7 +12,7 @@ style = "classic"
 difficulty = "medium"
 content_class = "evergreen"
 focus = ["backend", "os"]
-summary = "Auditoria defensiva de uma ponte Lua/flua em FreeBSD Jail avaliando isolamento de ambiente, resolucao de caminhos e carregamento seguro de configuracao."
+summary = "No coração de uma FreeBSD Jail silenciosa, uma ponte leve em Lua/flua liga configuração do sistema a comandos operacionais. Tudo parece estável até o momento em que variáveis de ambiente não filtradas ou caminhos relativos atravessam a fronteira pretendida. Investigue a ponte, valide a resolução de rotas e preserve a honra da Jail."
 unlock_writeup_on_solve = true
 
 [service]

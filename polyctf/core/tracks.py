@@ -23,7 +23,7 @@ from polyctf.core.security import (
 )
 
 PILOT_OS_IDS = frozenset({"debian", "freebsd", "openbsd"})
-VALID_MODES = frozenset({"track", "oneshot"})
+VALID_MODES = frozenset({"track", "challenge"})
 VALID_RUNTIMES = frozenset({"qemu", "any", "vm", "container", "incus", "lxc", "podman", "docker", "jail", "jail-linux", "zone", "zone-lx"})
 VALID_HOST_OS = frozenset({"any", "linux", "freebsd", "illumos"})
 VALID_DIFFICULTIES = frozenset({"sandbox", "tutorial", "easy", "medium", "hard"})
@@ -133,6 +133,21 @@ class LevelSpec:
 
 
 @dataclass(frozen=True)
+class AchievementSpec:
+    """Declarative custom achievement from [[achievements]] in track.toml."""
+
+    id: str
+    title: str
+    description: str = ""
+    badge: str = "star"
+    kind: str = "track"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize achievement specification to a JSON-compatible dictionary."""
+        return asdict(self)
+
+
+@dataclass(frozen=True)
 class TrackSpec:
     """Validated Track Pack loaded from a track.toml manifest."""
 
@@ -177,6 +192,7 @@ class TrackSpec:
     cover_path: Path | None = None
     tutorial_dir: Path | None = None
     tutorial_files: tuple[str, ...] = field(default_factory=tuple)
+    achievements: tuple[AchievementSpec, ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize track metadata to a JSON-compatible dictionary."""
@@ -223,6 +239,7 @@ class TrackSpec:
             "almanac_volumes": list(self.almanac_volumes),
             "has_verifier": bool(self.verifier_path and self.verifier_path.is_file()),
             "levels": [lvl.to_dict() for lvl in self.levels],
+            "achievements": [ach.to_dict() for ach in self.achievements],
         }
 
     def get_level(self, number: int) -> LevelSpec:
@@ -274,7 +291,7 @@ def load_track(track_dir: Path) -> TrackSpec:
 
     mode = str(meta.get("mode", "track")).strip().lower()
     if mode not in VALID_MODES:
-        raise PolyCTFSecurityError(f"Invalid track.mode: {mode!r}; use 'track' or 'oneshot'")
+        raise PolyCTFSecurityError(f"Invalid track.mode: {mode!r}; use 'track' or 'challenge'")
     raw_difficulty = str(meta.get("difficulty", "medium")).strip().lower() or "medium"
     if raw_difficulty not in VALID_DIFFICULTIES:
         raise PolyCTFSecurityError(f"Invalid track.difficulty: {raw_difficulty!r}")
@@ -452,6 +469,26 @@ def load_track(track_dir: Path) -> TrackSpec:
         if cand_v.is_file():
             verifier_path = cand_v
             break
+    raw_achievements = raw.get("achievements", [])
+    achievements: list[AchievementSpec] = []
+    if isinstance(raw_achievements, list):
+        seen_ach: set[str] = set()
+        for entry in raw_achievements:
+            if not isinstance(entry, dict):
+                raise PolyCTFSecurityError("Each [[achievements]] entry must be a table")
+            ach_id = validate_identifier(entry.get("id"), "achievement.id")
+            if ach_id in seen_ach:
+                raise PolyCTFSecurityError(f"Duplicate achievement id: {ach_id}")
+            seen_ach.add(ach_id)
+            achievements.append(
+                AchievementSpec(
+                    id=ach_id,
+                    title=str(entry.get("title", ach_id)).strip(),
+                    description=str(entry.get("description", "")).strip(),
+                    badge=str(entry.get("badge", "star")).strip() or "star",
+                    kind=str(entry.get("kind", "track")).strip().lower() or "track",
+                )
+            )
     return TrackSpec(
         track_id=track_id,
         codename=codename,
@@ -494,6 +531,7 @@ def load_track(track_dir: Path) -> TrackSpec:
         cover_path=cover_path,
         tutorial_dir=tutorial_dir,
         tutorial_files=tutorial_files,
+        achievements=tuple(achievements),
     )
 
 

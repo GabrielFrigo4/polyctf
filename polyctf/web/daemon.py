@@ -22,7 +22,7 @@ from polyctf.core.state import get_data_dir
 
 def get_runtime_dir() -> Path:
     """Return a private runtime directory for web.json and web.log."""
-    if os.environ.get("POLYCTF_HOME"):
+    if os.environ.get("POLYCTF_STATE_DIR") or os.environ.get("POLYCTF_HOME"):
         base = get_data_dir() / "run"
     elif sys.platform != "win32" and os.environ.get("XDG_RUNTIME_DIR"):
         base = Path(os.environ["XDG_RUNTIME_DIR"]) / "polyctf"

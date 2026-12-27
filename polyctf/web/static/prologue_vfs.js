@@ -1,7 +1,9 @@
 (() => {
 	"use strict";
 
-	const FLAG = "SUNTZU{conheca_o_terreno_e_o_alvo}";
+	const FLAG = "FIELD{conheca_o_terreno_e_o_alvo}";
+	const CURRENT_USER = "recruta";
+	const CURRENT_GROUP = "recruta";
 
 	const NODES = {
 		"/": { type: "dir", mode: "drwxr-xr-x", uid: "root", gid: "root", size: 4096 },
@@ -22,9 +24,9 @@
 			content: [
 				"JORNADA 0: CONHECA O TERRENO",
 				"Objetivo: auditar o servico local ledger-agent sem acesso privilegiado.",
-				"1. Liste processos (ps aux) e portas abertas (ss).",
+				"1. Liste processos (ps aux) e portas abertas (ss ou netstat).",
 				"2. Inspecione /srv/ledger e suas permissoes (ls -la, cat, stat).",
-				"3. Encontre a flag SUNTZU{...} usando busca (find / grep) e envie com: submit <flag>",
+				"3. Encontre a flag FIELD{...} usando busca (find / grep -r) e envie com: submit <flag>",
 			].join("\n"),
 		},
 		"/home/recruta/.profile": {
@@ -92,7 +94,6 @@
 			uid: "ledger",
 			gid: "audit",
 			size: 64,
-			denied: true,
 			content: "",
 		},
 		"/srv/ledger/pub": {
@@ -123,7 +124,7 @@
 			gid: "root",
 			size: 98,
 			content:
-				'NAME="PolyCTF Sandbox Linux"\nID=polyctf\nPRETTY_NAME="PolyCTF Sun Tzu Lab"',
+				'NAME="PolyCTF Sandbox Linux"\nID=polyctf\nPRETTY_NAME="PolyCTF Campo Base"',
 		},
 	};
 
@@ -138,7 +139,30 @@
 				"openat('/srv/ledger/pub/handoff.txt', O_WRONLY) = 5 (mode 0644 -> legivel por todos!)",
 			].join("\n"),
 		},
+		530: {
+			user: "recruta",
+			cmd: "-sh",
+			trace: "pid=530 uid=recruta gid=recruta (shell interativo read-only)",
+		},
 	};
+
+	function activeUser(ctxOrUser) {
+		if (!ctxOrUser) return CURRENT_USER;
+		return typeof ctxOrUser === "string" ? ctxOrUser : ctxOrUser.user || CURRENT_USER;
+	}
+
+	function canAccess(node, bit, ctxOrUser) {
+		if (!node || !node.mode || node.mode.length < 10) return false;
+		const user = activeUser(ctxOrUser);
+		if (user === "root") return true;
+		const idxMap = { r: 0, w: 1, x: 2 };
+		const offset = idxMap[bit];
+		if (offset === undefined) return false;
+		let start = 7;
+		if (node.uid === user) start = 1;
+		else if (node.gid === CURRENT_GROUP) start = 4;
+		return node.mode[start + offset] === bit;
+	}
 
 	function normalize(cwd, raw) {
 		if (!raw || raw === ".") return cwd;
@@ -156,6 +180,20 @@
 			else out.push(part);
 		});
 		return `/${out.join("/")}`;
+	}
+
+	function canTraverse(path, ctxOrUser) {
+		if (activeUser(ctxOrUser) === "root") return true;
+		if (path === "/") return canAccess(NODES["/"], "x", ctxOrUser);
+		const parts = path.split("/").filter(Boolean);
+		let cur = "";
+		for (let i = 0; i < parts.length - 1; i += 1) {
+			cur += `/${parts[i]}`;
+			if (!NODES[cur] || NODES[cur].type !== "dir" || !canAccess(NODES[cur], "x", ctxOrUser)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	function children(dirPath) {
@@ -176,5 +214,14 @@
 			.sort();
 	}
 
-	window.PolyPrologueVFS = { FLAG, NODES, PROCS, normalize, children, walk };
+	window.PolyPrologueVFS = {
+		FLAG,
+		NODES,
+		PROCS,
+		canAccess,
+		canTraverse,
+		normalize,
+		children,
+		walk,
+	};
 })();

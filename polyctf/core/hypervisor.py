@@ -1,8 +1,9 @@
 """Cross-platform native hypervisor probing, isolated command builders, and VM lifecycle.
 
-Ironclad single-driver-per-OS policy (zero fallbacks):
+Single-driver-per-OS policy (zero fallbacks):
   - FreeBSD : bhyve
   - OpenBSD : vmm (vmctl)
+  - illumos : bhyve (branded zone)
   - Linux   : QEMU + KVM
   - Windows : QEMU + WHPX
   - NetBSD  : QEMU + NVMM
@@ -24,10 +25,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from polyctf import __version__
 from polyctf._compat import copy_file
-from polyctf.core.catalog import CONTAINER_PROFILES, normalize_os_id
+from polyctf.core.catalog import ALL_OS_IDS, CONTAINER_PROFILES, OS_METADATA, normalize_os_id
 from polyctf.core.cloudinit import detect_iso_tool
-from polyctf.core.containers import detect_container_host, probe_container_runtimes
+from polyctf.core.isa import detect_cpu_isa, is_isa_compatible
+from polyctf.core.containers import (
+    ALL_HOST_RUNTIME_KEYS,
+    HOST_SPECS,
+    detect_container_host,
+    partition_runtimes_by_host,
+    probe_container_runtimes,
+)
 from polyctf.core.security import (
     PolyCTFSecurityError,
     ensure_loopback_host,
@@ -51,32 +60,26 @@ OVMF_VARS_CANDIDATES = (
 )
 
 
+def _normalize_host_key(host_os: str | None = None) -> str:
+    raw = (host_os or sys.platform).strip().lower()
+    if raw.startswith(("sunos", "illumos")):
+        return "illumos"
+    if raw in ("win32", "windows", "nt"):
+        return "windows"
+    for key in HOST_SPECS:
+        if raw.startswith(key):
+            return key
+    return "linux"
+
+
 def default_vm_driver(host_os: str | None = None) -> str:
     """Return the sole canonical VM driver identifier for a host OS (no fallbacks)."""
-    raw = (host_os or sys.platform).strip().lower()
-    if raw.startswith("freebsd"):
-        return "bhyve"
-    if raw.startswith("openbsd"):
-        return "vmm"
-    if raw.startswith("linux"):
-        return "qemu-kvm"
-    if raw in ("win32", "windows", "nt"):
-        return "qemu-whpx"
-    if raw.startswith("netbsd"):
-        return "qemu-nvmm"
-    if raw == "darwin":
-        return "qemu-hvf"
-    return "qemu-kvm"
+    return HOST_SPECS[_normalize_host_key(host_os)].vm_driver
 
 
 def default_vm_runtime(host_os: str | None = None) -> str:
     """Return the sole canonical VM runtime name ('bhyve', 'vmm', or 'qemu') for a host OS."""
-    raw = (host_os or sys.platform).strip().lower()
-    if raw.startswith("freebsd"):
-        return "bhyve"
-    if raw.startswith("openbsd"):
-        return "vmm"
-    return "qemu"
+    return HOST_SPECS[_normalize_host_key(host_os)].vm_runtime
 
 
 def detect_qemu_binary(arch: str | None = None) -> str:
@@ -180,6 +183,10 @@ def detect_host_accel(qemu_bin: str | None = None) -> tuple[str, str]:
         if shutil.which("vmctl"):
             return ("vmm", "host")
         return ("unavailable", "none")
+    if plat.startswith(("sunos", "illumos")):
+        if shutil.which("bhyve") or os.path.exists("/dev/vmm"):
+            return ("bhyve", "host")
+        return ("unavailable", "none")
 
     resolved_bin = qemu_bin or detect_qemu_binary()
     supported = _probe_qemu_accels(resolved_bin)
@@ -231,7 +238,61 @@ def _probe_windows_virtualization(qemu_bin: str | None = None) -> dict[str, bool
     }
 
 
-def doctor() -> dict[str, Any]:
+def build_os_health(
+    host_isa: str | None = None,
+    saved_health: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Consolidate ISA compatibility and persisted health for all 23 first-class OSes."""
+    saved = saved_health or {}
+    effective_isa = host_isa or str(detect_cpu_isa().get("isa_level", ""))
+    health: dict[str, dict[str, Any]] = {}
+    for os_id in ALL_OS_IDS:
+        meta = OS_METADATA.get(os_id, {})
+        min_isa = str(meta.get("min_isa") or "x86-64-v1")
+        isa_ok, isa_detail = is_isa_compatible(effective_isa, min_isa)
+        persisted = saved.get(os_id) or {}
+        if not isa_ok:
+            health[os_id] = {
+                "os_id": os_id,
+                "status": "unsupported_isa",
+                "min_isa": min_isa,
+                "reason": f"Host {effective_isa or 'desconhecida'} < {min_isa}",
+                "detail": isa_detail,
+                "updated_at": str(persisted.get("updated_at") or ""),
+            }
+        elif persisted.get("status") == "error":
+            health[os_id] = {
+                "os_id": os_id,
+                "status": "error",
+                "min_isa": min_isa,
+                "reason": str(persisted.get("reason") or "Falha registrada"),
+                "detail": str(persisted.get("detail") or ""),
+                "updated_at": str(persisted.get("updated_at") or ""),
+            }
+        else:
+            health[os_id] = {
+                "os_id": os_id,
+                "status": "ok",
+                "min_isa": min_isa,
+                "reason": str(persisted.get("reason") or ""),
+                "detail": str(persisted.get("detail") or ""),
+                "updated_at": str(persisted.get("updated_at") or ""),
+            }
+    return health
+
+
+def _load_saved_os_health(state_store: Any | None = None) -> dict[str, dict[str, Any]]:
+    try:
+        if state_store is not None:
+            return dict(state_store.get_os_health() or {})
+        from polyctf.core.state import StateStore
+
+        return dict(StateStore().get_os_health() or {})
+    except Exception:
+        return {}
+
+
+def doctor(state_store: Any | None = None) -> dict[str, Any]:
     """Run a non-destructive host capability, native VM driver, and container runtime check."""
     plat = sys.platform.lower()
     host_os = detect_container_host()
@@ -244,6 +305,11 @@ def doctor() -> dict[str, Any]:
     git_bin = shutil.which("git")
     iso_tool = detect_iso_tool()
     accel, cpu_model = detect_host_accel(qemu_name)
+    cpu_isa = detect_cpu_isa()
+    os_health = build_os_health(
+        host_isa=str(cpu_isa.get("isa_level", "")),
+        saved_health=_load_saved_os_health(state_store),
+    )
     ovmf = locate_ovmf()
     runtimes = dict(probe_container_runtimes())
     raw_profile = CONTAINER_PROFILES.get(host_os)
@@ -257,6 +323,7 @@ def doctor() -> dict[str, Any]:
         windows_virt = _probe_windows_virtualization(qemu_name)
         runtimes["wsl"] = windows_virt["wsl_available"]
         runtimes["whpx"] = windows_virt["whpx_dll_present"] and windows_virt["whpx_qemu_compiled"]
+        runtimes["qemu-whpx"] = bool(qemu_bin and runtimes["whpx"])
         if not windows_virt["whpx_dll_present"]:
             notes.append(
                 "Ative o recurso Windows Hypervisor Platform (HypervisorPlatform) para usar QEMU+WHPX."
@@ -267,8 +334,9 @@ def doctor() -> dict[str, Any]:
             )
         ready = bool(qemu_bin and qemu_img and accel.startswith("whpx"))
     elif plat.startswith("freebsd"):
-        for tool in ("bhyve", "bastille", "lxc", "fbc"):
+        for tool in ("bhyve", "bastille", "jail", "podman", "ocijail", "dockerbox"):
             runtimes[tool] = bool(shutil.which(tool))
+        runtimes.setdefault("linuxulator", False)
         ready = bool(runtimes["bhyve"])
         if not ready:
             notes.append("Driver nativo bhyve não encontrado no PATH; habilite o módulo vmm no FreeBSD.")
@@ -279,24 +347,42 @@ def doctor() -> dict[str, Any]:
         ready = bool(runtimes["vmm"])
         if not ready:
             notes.append("Driver nativo vmm/vmctl não encontrado no OpenBSD.")
+    elif plat.startswith(("sunos", "illumos")):
+        for tool in ("bhyve", "zoneadm", "zadm"):
+            runtimes[tool] = bool(shutil.which(tool))
+        runtimes["lx"] = Path("/usr/lib/brand/lx").is_dir()
+        ready = bool(runtimes["bhyve"] and runtimes["zoneadm"])
+        if not ready:
+            notes.append("Habilite bhyve/zones no OmniOS (pkg install pkg:/system/zones/brand/bhyve) e use zoneadm/zadm.")
     elif plat.startswith("linux"):
+        runtimes["kvm"] = accel == "kvm"
+        runtimes["qemu-kvm"] = bool(qemu_bin and accel == "kvm")
         ready = bool(qemu_bin and qemu_img and accel == "kvm")
         if not (qemu_bin and qemu_img):
             notes.append("Instale qemu-system-x86 e qemu-img para rodar VMs com KVM no Linux.")
         elif accel != "kvm":
             notes.append("Aceleração KVM indisponível (/dev/kvm); adicione o usuário ao grupo kvm e habilite VT-x/AMD-V.")
     elif plat.startswith("netbsd"):
+        runtimes["nvmm"] = accel == "nvmm"
+        runtimes["qemu-nvmm"] = bool(qemu_bin and accel == "nvmm")
         ready = bool(qemu_bin and qemu_img and accel == "nvmm")
         if not ready:
             notes.append("Instale QEMU e habilite o módulo nvmm (/dev/nvmm) no NetBSD.")
     elif plat == "darwin":
+        runtimes["hvf"] = accel == "hvf"
+        runtimes["qemu-hvf"] = bool(qemu_bin and accel == "hvf")
         ready = bool(qemu_bin and qemu_img and accel == "hvf")
         if not ready:
             notes.append("Instale QEMU com suporte a HVF (Hypervisor.framework) no macOS.")
     else:
         ready = bool(qemu_bin and qemu_img and accel != "unavailable")
 
+    for cross_key in ALL_HOST_RUNTIME_KEYS:
+        runtimes.setdefault(cross_key, False)
+
+    host_runtimes, other_host_runtimes = partition_runtimes_by_host(runtimes, host_os)
     return {
+        "version": __version__,
         "python": platform.python_version(),
         "platform": sys.platform,
         "host_os": host_os,
@@ -310,8 +396,11 @@ def doctor() -> dict[str, Any]:
         "iso_builder": iso_tool or "python-iso9660",
         "accel": accel,
         "cpu_model": cpu_model,
+        "cpu_isa": cpu_isa,
+        "os_health": os_health,
         "ovmf_path": str(ovmf) if ovmf else None,
-        "runtimes": runtimes,
+        "runtimes": host_runtimes,
+        "other_host_runtimes": other_host_runtimes,
         "container_profile": container_profile,
         "windows_virtualization": windows_virt,
         "ready": ready,

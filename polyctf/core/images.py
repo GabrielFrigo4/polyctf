@@ -6,6 +6,8 @@ import hashlib
 import hmac
 import json
 import lzma
+import tempfile
+import threading
 import os
 import re
 import shutil
@@ -50,10 +52,51 @@ class ImageSpec:
     default_user: str
     hardcore: bool = False
     resolved_version: str = "latest"
+    pin_kernel: str = ""
+    pin_image_url: str = ""
+    isa_variant: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize ImageSpec to a JSON-compatible dictionary."""
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class ResolutionPolicy:
+    """Declarative dynamic-latest and pinning policy for a first-class OS."""
+
+    strategy: str
+    default_isa: str = "x86-64-v1"
+    alt_isa_variants: tuple[str, ...] = ()
+    pinned_fields: tuple[str, ...] = ("version", "kernel", "image_url", "iso_path")
+    release_url_template: str = ""
+
+
+LATEST_RESOLUTION_POLICIES: dict[str, ResolutionPolicy] = {
+    "windows": ResolutionPolicy("byo_local", "x86-64-v2"),
+    "ubuntu": ResolutionPolicy("dir_index", "x86-64-v1", release_url_template="https://cloud-images.ubuntu.com/releases/{version}/release/"),
+    "debian": ResolutionPolicy("release_file", "x86-64-v1"),
+    "devuan": ResolutionPolicy("release_file", "x86-64-v1"),
+    "alpine": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "rocky": ResolutionPolicy("dir_index", "x86-64-v3"),
+    "almalinux": ResolutionPolicy("dir_index", "x86-64-v3", ("x86_64_v2",)),
+    "fedora": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "gentoo": ResolutionPolicy("release_file", "x86-64-v1"),
+    "void": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "chimera": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "arch": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "artix": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "freebsd": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "openbsd": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "netbsd": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "omnios": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "kali": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "amazonlinux": ResolutionPolicy("dir_index", "x86-64-v2"),
+    "oraclelinux": ResolutionPolicy("dir_index", "x86-64-v3"),
+    "azurelinux": ResolutionPolicy("github_release", "x86-64-v1"),
+    "flatcar": ResolutionPolicy("dir_index", "x86-64-v1"),
+    "talos": ResolutionPolicy("github_release", "x86-64-v1"),
+}
 
 
 DEFAULT_IMAGE_CATALOG: dict[str, ImageSpec] = {
@@ -200,6 +243,58 @@ DEFAULT_IMAGE_CATALOG: dict[str, ImageSpec] = {
         uefi_required=False,
         cloudinit_impl="cloud-init",
         default_user="almalinux",
+    ),
+    "fedora": ImageSpec(
+        os_id="fedora",
+        display_name="Fedora Cloud Base",
+        discovery_url="https://dl.fedoraproject.org/pub/fedora/linux/releases/",
+        url="https://dl.fedoraproject.org/pub/fedora/linux/releases/",
+        checksum_url="https://dl.fedoraproject.org/pub/fedora/linux/releases/",
+        checksum_algo="sha256",
+        filename="fedora-base.qcow2",
+        compressed_ext="",
+        uefi_required=False,
+        cloudinit_impl="cloud-init",
+        default_user="fedora",
+    ),
+    "gentoo": ImageSpec(
+        os_id="gentoo",
+        display_name="Gentoo Linux (Cloud-Init OpenRC)",
+        discovery_url="https://distfiles.gentoo.org/releases/amd64/autobuilds/latest-di-amd64-cloudinit.txt",
+        url="https://distfiles.gentoo.org/releases/amd64/autobuilds/",
+        checksum_url="https://distfiles.gentoo.org/releases/amd64/autobuilds/",
+        checksum_algo="sha256",
+        filename="gentoo-base.qcow2",
+        compressed_ext="",
+        uefi_required=True,
+        cloudinit_impl="cloud-init",
+        default_user="gentoo",
+    ),
+    "void": ImageSpec(
+        os_id="void",
+        display_name="Void Linux (runit)",
+        discovery_url="https://repo-default.voidlinux.org/live/current/",
+        url="https://repo-default.voidlinux.org/live/current/",
+        checksum_url="https://repo-default.voidlinux.org/live/current/sha256sum.txt",
+        checksum_algo="sha256",
+        filename="void-base.iso",
+        compressed_ext="",
+        uefi_required=False,
+        cloudinit_impl="iso-bootstrap",
+        default_user="void",
+    ),
+    "chimera": ImageSpec(
+        os_id="chimera",
+        display_name="Chimera Linux (dinit / FreeBSD userland)",
+        discovery_url="https://repo.chimera-linux.org/live/latest/",
+        url="https://repo.chimera-linux.org/live/latest/",
+        checksum_url="https://repo.chimera-linux.org/live/latest/sha256sums.txt",
+        checksum_algo="sha256",
+        filename="chimera-base.iso",
+        compressed_ext="",
+        uefi_required=False,
+        cloudinit_impl="iso-bootstrap",
+        default_user="chimera",
     ),
     "arch": ImageSpec(
         os_id="arch",
@@ -371,14 +466,86 @@ def resolve_devuan_mirror(
     raise ValueError(f"All Devuan mirrors failed: {last_err}")
 
 
+def apply_image_pin(
+    spec: ImageSpec,
+    *,
+    version: str | None = None,
+    kernel: str | None = None,
+    image_url: str | None = None,
+    iso_path: str | None = None,
+    isa_variant: str | None = None,
+) -> ImageSpec:
+    """Apply optional explicit version, kernel, URL, ISO, or ISA variant pins to an ImageSpec."""
+    updates: dict[str, Any] = {}
+    if version:
+        updates["resolved_version"] = version.strip()
+    if kernel:
+        updates["pin_kernel"] = kernel.strip()
+    if image_url:
+        safe_url = _validate_allowed_url(image_url.strip(), spec.os_id)
+        updates["url"] = safe_url
+        updates["pin_image_url"] = safe_url
+    if iso_path:
+        updates["filename"] = str(iso_path).strip()
+    if isa_variant:
+        policy = LATEST_RESOLUTION_POLICIES.get(spec.os_id)
+        allowed_variants = (policy.default_isa, *policy.alt_isa_variants) if policy else ()
+        if allowed_variants and isa_variant not in allowed_variants:
+            raise ValueError(f"Unsupported ISA variant {isa_variant!r} for {spec.os_id}")
+        updates["isa_variant"] = isa_variant
+    return ImageSpec(**{**spec.to_dict(), **updates}) if updates else spec
+
+
+def _resolve_almalinux(
+    base_spec: ImageSpec,
+    body: str,
+    *,
+    cpu_v3: bool = True,
+    isa_variant: str | None = None,
+) -> ImageSpec:
+    majors = sorted({int(m) for m in re.findall(r'href="([0-9]+)/"', body)})
+    if not majors:
+        raise ValueError("Unable to discover AlmaLinux major releases")
+    major = max(majors)
+    selected_isa = isa_variant or ("x86-64-v3" if cpu_v3 else "x86_64_v2")
+    arch_dir = "x86_64_v2" if selected_isa == "x86_64_v2" and major >= 10 else "x86_64"
+    suffix = "x86_64_v2" if arch_dir == "x86_64_v2" else "x86_64"
+    artifact = _validate_safe_filename(f"AlmaLinux-{major}-GenericCloud-latest.{suffix}.qcow2")
+    dir_url = f"https://repo.almalinux.org/almalinux/{major}/cloud/{arch_dir}/images"
+    return ImageSpec(
+        **{
+            **base_spec.to_dict(),
+            "url": _validate_allowed_url(f"{dir_url}/{artifact}", "almalinux"),
+            "checksum_url": _validate_allowed_url(f"{dir_url}/CHECKSUM", "almalinux"),
+            "resolved_version": str(major),
+            "isa_variant": selected_isa,
+        }
+    )
+
+
 def resolve_latest_image(
     os_id: str,
     fetcher: Callable[[str], str] | None = None,
     cpu_v3: bool = True,
+    *,
+    version: str | None = None,
+    kernel: str | None = None,
+    image_url: str | None = None,
+    iso_path: str | None = None,
+    isa_variant: str | None = None,
 ) -> ImageSpec:
-    """Dynamically resolve the latest official image URL and version for os_id."""
+    """Dynamically resolve the latest official image URL and version for os_id with optional pinning."""
     clean_os = normalize_os_id(os_id)
     base_spec = get_image_spec(clean_os)
+    if image_url or iso_path:
+        return apply_image_pin(
+            base_spec,
+            version=version,
+            kernel=kernel,
+            image_url=image_url,
+            iso_path=iso_path,
+            isa_variant=isa_variant,
+        )
     allowed = ALLOWED_IMAGE_HOSTS.get(clean_os)
     fetch = fetcher or (lambda url: _default_fetcher(url, allowed))
     discovery = _validate_allowed_url(base_spec.discovery_url, clean_os)
@@ -547,6 +714,22 @@ def resolve_latest_image(
             }
         )
 
+    if clean_os == "almalinux":
+        return apply_image_pin(
+            _resolve_almalinux(base_spec, fetch(discovery), cpu_v3=cpu_v3, isa_variant=isa_variant),
+            version=version,
+            kernel=kernel,
+        )
+
+    policy = LATEST_RESOLUTION_POLICIES.get(clean_os)
+    if policy is not None:
+        return apply_image_pin(
+            base_spec,
+            version=version,
+            kernel=kernel,
+            isa_variant=isa_variant or policy.default_isa,
+        )
+
     raise KeyError(f"Dynamic resolution is not implemented for OS: {clean_os}")
 
 
@@ -607,6 +790,20 @@ def parse_checksum_line(content: str, filename: str, algo: str = "sha512") -> st
     raise ValueError(f"Checksum for {filename!r} ({normalized_algo}) not found")
 
 
+
+_DEST_LOCKS_GUARD = threading.Lock()
+_DEST_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _dest_lock(dest: Path) -> threading.Lock:
+    key = str(dest.resolve())
+    with _DEST_LOCKS_GUARD:
+        lock = _DEST_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _DEST_LOCKS[key] = lock
+        return lock
+
 def download_verified_https(
     url: str,
     dest: Path,
@@ -619,56 +816,61 @@ def download_verified_https(
     safe_url = validate_https_url(url, allowed_hosts=allowed_hosts)
     expected = validate_hex_digest(expected_hash, algo)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    part = dest.with_suffix(dest.suffix + ".part")
     opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler(allowed_hosts))
-    hasher = hashlib.new(algo)
-    total = 0
-    try:
-        with opener.open(safe_url, timeout=60) as resp, part.open("wb") as out:
-            while True:
-                chunk = resp.read(65536)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > max_bytes:
-                    raise PolyCTFSecurityError(
-                        f"Download exceeded size cap ({max_bytes} bytes) for {dest.name}"
-                    )
-                hasher.update(chunk)
-                out.write(chunk)
-        actual = hasher.hexdigest().lower()
-        if not hmac.compare_digest(actual, expected):
-            raise PolyCTFSecurityError(
-                f"Checksum mismatch for {dest.name}: got {actual[:16]}..."
-            )
-        os.replace(part, dest)
-        return dest
-    finally:
-        if part.exists():
-            part.unlink()
+    with _dest_lock(dest):
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".part", dir=str(dest.parent))
+        part = Path(tmp_name)
+        hasher = hashlib.new(algo)
+        total = 0
+        try:
+            with opener.open(safe_url, timeout=60) as resp, os.fdopen(fd, "wb") as out:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise PolyCTFSecurityError(
+                            f"Download exceeded size cap ({max_bytes} bytes) for {dest.name}"
+                        )
+                    hasher.update(chunk)
+                    out.write(chunk)
+            actual = hasher.hexdigest().lower()
+            if not hmac.compare_digest(actual, expected):
+                raise PolyCTFSecurityError(
+                    f"Checksum mismatch for {dest.name}: got {actual[:16]}..."
+                )
+            os.replace(part, dest)
+            return dest
+        finally:
+            if part.exists():
+                part.unlink()
 
 
 def decompress_xz(src: Path, dest: Path, max_bytes: int = 8 * 1024**3) -> Path:
     """Stream-decompress an .xz image into dest atomically with an output size limit."""
-    part = dest.with_suffix(dest.suffix + ".part")
-    total = 0
-    try:
-        with lzma.open(src, "rb") as inp, part.open("wb") as out:
-            while True:
-                chunk = inp.read(65536)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > max_bytes:
-                    raise PolyCTFSecurityError(
-                        f"Decompressed image exceeded size cap ({max_bytes} bytes)"
-                    )
-                out.write(chunk)
-        os.replace(part, dest)
-        return dest
-    finally:
-        if part.exists():
-            part.unlink()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with _dest_lock(dest):
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".part", dir=str(dest.parent))
+        part = Path(tmp_name)
+        total = 0
+        try:
+            with lzma.open(src, "rb") as inp, os.fdopen(fd, "wb") as out:
+                while True:
+                    chunk = inp.read(65536)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise PolyCTFSecurityError(
+                            f"Decompressed image exceeded size cap ({max_bytes} bytes)"
+                        )
+                    out.write(chunk)
+            os.replace(part, dest)
+            return dest
+        finally:
+            if part.exists():
+                part.unlink()
 
 
 def base_image_path(images_dir: Path, os_id: str) -> Path:

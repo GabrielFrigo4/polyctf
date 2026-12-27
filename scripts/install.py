@@ -161,7 +161,7 @@ def print_next_steps(python_cmd: str, used_venv: bool) -> None:
             print("  Ativar venv : .\\.venv\\Scripts\\Activate.ps1")
         else:
             print("  Ativar venv : . .venv/bin/activate")
-    print(f"  Web UI      : {python_cmd} -m polyctf web")
+    print(f"  Web UI      : {python_cmd} -m polyctf play")
     print("  Atalho Make : make play")
     print(f"  Diagnóstico : {python_cmd} -m polyctf doctor")
 

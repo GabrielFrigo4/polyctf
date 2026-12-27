@@ -5,5 +5,5 @@ Audite um portal de emissão de credenciais que confia em campos enviados pelo n
 ## Verificação local
 
 ```sh
-python3 -B -m polyctf verify oneshot-badgeforge
+python3 -B -m polyctf verify badgeforge
 ```

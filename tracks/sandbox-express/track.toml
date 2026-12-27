@@ -1,7 +1,7 @@
 [track]
 id = "sandbox-express"
-codename = "Sandbox: Teste de Bancada"
-summary = "Desafio introdutório de 1 flag para testar a interface, o formato declarativo e a submissão de flags em segundos."
+codename = "Sandbox Express: Sinal de Bancada"
+summary = "Antes de entrar em campo aberto, todo operador testa os instrumentos na bancada. Um serviço HTTP enxuto foi deixado online com um único sinal de diagnóstico para validar sua leitura de cabeçalhos, o ritmo da interface e a submissão de flags. Nenhum labirinto, nenhuma armadilha: apenas o primeiro pulso da operação."
 version = "1.0"
 section = "vms"
 runtime = "any"
@@ -9,7 +9,7 @@ host_os = "any"
 primary_os = "debian"
 supported_oses = ["debian", "alpine", "freebsd", "openbsd"]
 style = "sandbox"
-mode = "oneshot"
+mode = "challenge"
 difficulty = "sandbox"
 content_class = "evergreen"
 focus = ["frontend"]
@@ -54,5 +54,12 @@ hints = [
   "Copie a string POLYCTF{...} e cole no campo de flag."
 ]
 tier = "sandbox"
-learning_goal = "Validar ponta a ponta o fluxo de um Desafio (oneshot) no PolyCTF."
+learning_goal = "Validar ponta a ponta o fluxo de um Desafio (challenge) no PolyCTF."
 atomic_skills = ["curl-headers", "flag-submission"]
+
+[[achievements]]
+id = "sandbox-first-signal"
+title = "Sinal Confirmado"
+description = "Extraiu a flag de diagnóstico no Desafio Sandbox Express."
+badge = "flag"
+kind = "challenge"

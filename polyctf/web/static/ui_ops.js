@@ -8,7 +8,7 @@
 		return track.runtime || "qemu";
 	}
 
-	function controls(track, osId, dryRun) {
+	function controls(track, osId) {
 		const pill = el("span", { class: "pill", role: "status" }, "Parada");
 		const links = el("div", { class: "badge-row" });
 		const details = el("pre", { class: "vm-details muted" });
@@ -18,9 +18,11 @@
 			if (!inst) {
 				pill.textContent = "Parada";
 				pill.className = "pill";
+				details.className = "vm-details is-empty muted";
 				details.textContent = "Nenhuma instância ativa para esta combinação.";
 				return;
 			}
+			details.className = "vm-details muted";
 			pill.textContent = `${inst.status} · ${inst.runtime || runtimeOf(track)}`;
 			pill.className = inst.status === "running" ? "pill pill-ok" : "pill pill-warn";
 			Object.entries(inst.ports || {}).forEach(([guest, host]) => {
@@ -35,7 +37,7 @@
 								rel: "noopener noreferrer",
 								class: "pill pill-ok",
 							},
-							`:${guest} → ${url}`,
+							`:${guest} -> ${url}`,
 						),
 					);
 				}
@@ -49,26 +51,47 @@
 				.filter(Boolean)
 				.join("\n");
 		};
-		const sync = async (extra) => {
-			const rt = await window.PolyStore.refreshRuntime();
-			draw(
-				rt.instances.find((i) => i.track_id === track.id && i.os_id === osId),
-				extra,
-			);
+		let pollTimer = null;
+		const stopPoll = () => {
+			if (pollTimer) {
+				clearTimeout(pollTimer);
+				pollTimer = null;
+			}
 		};
-		const act = (path, label) => async () => {
+		const BUSY = new Set(["downloading", "starting", "provisioning", "stopping", "pending"]);
+		const sync = async (extra) => {
+			stopPoll();
+			const rt = await window.PolyStore.refreshRuntime();
+			const inst = rt.instances.find((i) => i.track_id === track.id && i.os_id === osId);
+			draw(inst, extra);
+			if (inst && BUSY.has(String(inst.status || "").toLowerCase()) && card.isConnected) {
+				pollTimer = setTimeout(() => {
+					if (card.isConnected) sync().catch(() => {});
+				}, 2500);
+			}
+		};
+		let busy = false;
+		const act = (path, label, btnEl) => async () => {
+			if (busy) return;
+			busy = true;
+			const orig = btnEl ? btnEl.textContent : "";
+			if (btnEl) { btnEl.disabled = true; btnEl.textContent = `${label}...`; }
 			showError("");
-			const rt = runtimeOf(track);
-			const dry = dryRun.checked;
-			const res = await apiPost(path, {
-				track_id: track.id,
-				os_id: osId,
-				dry_run: dry,
-				runtime: rt,
-				allow_system_containers: !dry && rt !== "qemu",
-			});
-			if (!res.ok) return showError(res.data.error || `Falha: ${label}`);
-			await sync(res.data);
+			try {
+				const rt = runtimeOf(track);
+				const res = await apiPost(path, {
+					track_id: track.id,
+					os_id: osId,
+					dry_run: false,
+					runtime: rt,
+					allow_system_containers: rt !== "qemu",
+				});
+				if (!res.ok) { showError(res.data.error || `Falha: ${label}`); return; }
+				await sync(res.data);
+			} finally {
+				busy = false;
+				if (btnEl) { btnEl.disabled = false; btnEl.textContent = orig; }
+			}
 		};
 		const copy = button("Copiar SSH", "", async () => {
 			copy.textContent = (await copyText(lastSsh)) ? "Copiado!" : "Sem SSH";
@@ -76,18 +99,17 @@
 				copy.textContent = "Copiar SSH";
 			}, 1500);
 		});
-		const bar = box(
-			"div",
-			{ class: "vm-controls" },
-			button("Subir", "btn-primary", act("/api/vm/up", "subir")),
-			button("Parar", "", act("/api/vm/down", "parar")),
-			button("Reset", "btn-warn", act("/api/vm/reset", "reset")),
-			copy,
-			box("label", { class: "toggle" }, dryRun, el("span", null, "Dry-Run")),
-			pill,
-		);
+		const upB = button("Subir", "btn-primary", null);
+		const downB = button("Parar", "", null);
+		const resetB = button("Reset", "btn-warn", null);
+		upB.addEventListener("click", act("/api/vm/up", "Subindo", upB));
+		downB.addEventListener("click", act("/api/vm/down", "Parando", downB));
+		resetB.addEventListener("click", act("/api/vm/reset", "Resetando", resetB));
+		const bar = box("div", { class: "vm-controls" }, upB, downB, resetB, copy);
+		const head = box("div", { class: "row-between" }, el("h2", null, "Alvo"), pill);
+		const card = box("section", { class: "card op-target-card" }, head, bar, links, details);
 		sync().catch((e) => showError(e.message));
-		return box("section", { class: "card" }, el("h2", null, "Alvo"), bar, links, details);
+		return card;
 	}
 
 	function flagCard(track, osId, level, onSolved) {
@@ -101,12 +123,8 @@
 			"aria-label": "Flag",
 		});
 		const fb = el("div", { class: "feedback", role: "status", "aria-live": "polite" });
-		const form = box(
-			"form",
-			{ class: "flag-form" },
-			input,
-			button("Validar Flag", "btn-primary", null, { type: "submit" }),
-		);
+		const actions = box("div", { class: "flag-actions" }, button("Validar Flag", "btn-primary", null, { type: "submit" }));
+		const form = box("form", { class: "flag-form flag-form-compact" }, input, actions);
 		form.addEventListener("submit", async (evt) => {
 			evt.preventDefault();
 			const res = await apiPost("/api/flags/submit", {
@@ -130,13 +148,7 @@
 				fb.textContent = "Flag incorreta para esta trilha, SO e nível.";
 			}
 		});
-		const card = box(
-			"section",
-			{ class: "card" },
-			el("h2", null, "Submeter Flag"),
-			form,
-			fb,
-		);
+		const card = box("section", { class: "card op-flag-card" }, el("h2", null, "Submeter Flag"), form, fb);
 		if (track.has_verifier) {
 			const out = el("pre", { class: "doc", hidden: true });
 			const run = button("Executar Verificador", "", async () => {
@@ -151,12 +163,12 @@
 					? `${res.data.passed ? "PASSOU" : "FALHOU"} (rc=${res.data.returncode})\n${res.data.stdout || ""}${res.data.stderr || ""}`
 					: res.data.error || "Erro";
 			});
-			card.append(run, out);
+			actions.append(run);
+			card.append(out);
 		}
 		return card;
 	}
 
-	/** Render the operation screen for track/os/level. */
 	async function renderOp(container, params) {
 		const store = window.PolyStore;
 		const track = await store.getTrack(params.trackId);
@@ -165,52 +177,43 @@
 			track.levels[0];
 		store.setLastOp(track.id, params.osId, level.number);
 		await store.refreshRuntime().catch(() => null);
-		const dryRun = el("input", { type: "checkbox", id: "dry-run-toggle", checked: true });
-		const levels = box(
-			"div",
-			{ class: "stepper", role: "group", "aria-label": "Níveis" },
-			...track.levels.map((l) =>
-				button(
-					`L${l.number} ${l.title}`,
-					`step-btn${l.number === level.number ? " btn-active" : ""}`,
-					() => navigate(`#op/${track.id}/${params.osId}/${l.number}`),
-					{ "aria-current": l.number === level.number ? "true" : null },
-				),
-			),
-		);
+		const hasMultiLevels = (track.levels || []).length > 1;
+		const levels = hasMultiLevels
+			? box(
+					"div",
+					{ class: "stepper", role: "group", "aria-label": "Níveis" },
+					...track.levels.map((l) =>
+						button(
+							`L${l.number} ${l.title}`,
+							`step-btn${l.number === level.number ? " btn-active" : ""}`,
+							() => navigate(`#op/${track.id}/${params.osId}/${l.number}`),
+							{ "aria-current": l.number === level.number ? "true" : null },
+						),
+					),
+				)
+			: null;
 		const hq = window.PolyOpsHQ.panel(track, params.osId, level);
 		const refresh = () => store.refreshRuntime().catch(() => null);
-		container.append(
-			box(
-				"section",
-				{ class: "screen screen-op" },
-				box(
-					"header",
-					{ class: "screen-head" },
-					button("← Lobby", "btn-ghost", () => navigate(`#lobby/${track.id}`)),
-					el("h1", null, `${track.codename} · L${level.number} ${level.title}`),
-					el("span", { class: "pill" }, params.osId),
-					el("span", { class: "pill" }, `${level.points} pts`),
-				),
-				levels,
-				box(
-					"div",
-					{ class: "op-grid" },
-					box(
-						"div",
-						{ class: "op-main" },
-						window.PolyOpsIntel.render(track, level, params.osId),
-						flagCard(track, params.osId, level, refresh),
-					),
-					box(
-						"aside",
-						{ class: "op-side" },
-						controls(track, params.osId, dryRun),
-						hq,
-					),
-				),
-			),
+		const abCard = window.PolyAttackBox && typeof window.PolyAttackBox.buildCard === "function"
+			? window.PolyAttackBox.buildCard()
+			: null;
+		const head = box(
+			"header",
+			{ class: "screen-head" },
+			button("← Lobby", "btn-ghost", () => navigate(`#lobby/${track.id}`)),
+			el("h1", null, `${track.codename} · L${level.number} ${level.title}`),
+			el("span", { class: "pill" }, params.osId),
+			el("span", { class: "pill" }, `${level.points} pts`),
 		);
+		const sideItems = [controls(track, params.osId), flagCard(track, params.osId, level, refresh), abCard].filter(Boolean);
+		const grid = box(
+			"div",
+			{ class: "op-grid" },
+			box("div", { class: "op-main" }, window.PolyOpsIntel.render(track, level, params.osId, hq)),
+			box("aside", { class: "op-side" }, ...sideItems),
+		);
+		const parts = [head, levels, grid].filter(Boolean);
+		container.append(box("section", { class: "screen screen-op" }, ...parts));
 	}
 
 	window.PolyOps = { render: renderOp };

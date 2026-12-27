@@ -1,12 +1,12 @@
 [track]
 id = "openbsd-pledge"
-codename = "Pledge & Iron"
+codename = "Pledge & Iron: Chroot, Unveil e PF no OpenBSD"
 version = "2.1"
 section = "specialized"
 runtime = "qemu"
 primary_os = "openbsd"
 style = "specialized"
-summary = "Trilha assinatura do OpenBSD cobrindo httpd em chroot, relayd, pledge(2), unveil(2), doas e pf."
+summary = "No OpenBSD, segurança não é um plug-in instalado na véspera do lançamento: ela nasce no design de cada daemon. `httpd` em chroot, `relayd` na borda, `pledge(2)` e `unveil(2)` cortando chamadas de sistema pela raiz, `doas` enxuto e âncoras `pf` implacáveis. Desafie essa postura hardcore e confirme se nenhuma promessa sobrando enfraqueceu a armadura."
 supported_oses = ["openbsd"]
 
 mode = "track"

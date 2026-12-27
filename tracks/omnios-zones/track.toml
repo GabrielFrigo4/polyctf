@@ -1,12 +1,12 @@
 [track]
 id = "omnios-zones"
-codename = "Sunlit Zones"
+codename = "Sunlit Zones: SMF, RBAC e DTrace no OmniOS"
 version = "2.1"
 section = "specialized"
 runtime = "qemu"
 primary_os = "omnios"
 style = "specialized"
-summary = "Trilha assinatura do OmniOS/illumos cobrindo Native Zones, manifestos SMF XML, RBAC/pfexec e DTrace."
+summary = "Sob a herança do illumos, o OmniOS trata isolamento e observabilidade como cidadãos de primeira classe. Native Zones desenham fronteiras leves, manifestos SMF XML governam cada serviço com rigor, RBAC/`pfexec` substituem o tudo-ou-nada do root e DTrace enxerga até o suspiro do kernel. Audite o ecossistema e prove que a precisão supera a força bruta."
 supported_oses = ["omnios"]
 
 mode = "track"

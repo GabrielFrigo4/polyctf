@@ -43,8 +43,8 @@ class TestPolyCTFV2(unittest.TestCase):
         self.assertFalse(verify_flag(flag, "ledgermind", "debian", 1, secret, prefix="POLYCTF"))
 
     def test_modes_dossier_almanac_and_verifiers(self) -> None:
-        oneshots = [t.track_id for t in self.engine.list_tracks(mode="oneshot")]
-        self.assertIn("ledgermind", oneshots)
+        challenges = [t.track_id for t in self.engine.list_tracks(mode="challenge")]
+        self.assertIn("ledgermind", challenges)
         tracks = [t.track_id for t in self.engine.list_tracks(mode="track")]
         self.assertIn("pilot-01", tracks)
 
@@ -79,7 +79,7 @@ class TestPolyCTFV2(unittest.TestCase):
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/tracks?mode=oneshot", timeout=5) as r:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/tracks?mode=challenge", timeout=5) as r:
                 data = json.loads(r.read().decode("utf-8"))
             self.assertIn("ledgermind", [x["id"] for x in data["tracks"]])
 

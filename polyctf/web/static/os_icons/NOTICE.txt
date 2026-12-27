@@ -1,17 +1,84 @@
 PolyCTF OS Vector Icons - Attribution & License Notice
 ======================================================
 
-All 19 minimalist geometric SVG emblems in this directory were authored
-locally for offline CSP-safe use inside PolyCTF (zero external fetches,
-zero scripts, pure geometric SVG primitives).
+All 19 operating system vector icons in this directory are official open-source
+brand logos downloaded and sanitized locally for offline CSP-safe use inside
+PolyCTF (no scripts, no inline event handlers, no external <image>/href fetches,
+explicit viewBox and preserveAspectRatio="xMidYMid meet").
 
-Visual inspiration: official brand color palettes and iconic silhouettes
-of each operating system / Linux distribution. Trademarks remain the
-property of their respective owners and are used solely for educational
-identification inside the local PolyCTF lab interface.
+Trademarks remain the property of their respective owners and are used solely
+for educational identification inside the local PolyCTF lab interface.
 
-Icon set license: MIT License (local geometric redraws).
-Icons included (19):
-- windows, ubuntu, debian, devuan, alpine, rocky, almalinux, arch, artix
-- freebsd, openbsd, netbsd, omnios, kali, amazonlinux, oraclelinux
-- azurelinux, flatcar, talos
+Sources & Licenses (19):
+
+- almalinux.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/almalinux.svg
+  License: CC0-1.0 (Simple Icons); trademark AlmaLinux OS Foundation
+- alpine.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/alpinelinux.svg
+  License: CC0-1.0 (Simple Icons); trademark Alpine Linux
+- amazonlinux.svg
+  Source:  https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/aws.svg
+  License: Apache-2.0 (dashboard-icons); trademark Amazon Web Services
+- arch.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/archlinux.svg
+  License: CC0-1.0 (Simple Icons); trademark Arch Linux
+- artix.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/artixlinux.svg
+  License: CC0-1.0 (Simple Icons); trademark Artix Linux
+- azurelinux.svg
+  Source:  https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/microsoft-azure.svg
+  License: Apache-2.0 (dashboard-icons); trademark Microsoft
+- debian.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/debian.svg
+  License: CC0-1.0 (Simple Icons); trademark SPI / Debian
+- devuan.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/devuan.svg
+  License: CC0-1.0 (Simple Icons); trademark Devuan
+- flatcar.svg
+  Source:  https://raw.githubusercontent.com/cncf/artwork/main/projects/flatcar/icon/color/flatcar-icon-color.svg
+  License: CC-BY-4.0 / CNCF Trademark Guidelines (cncf/artwork)
+- freebsd.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/freebsd.svg
+  License: CC0-1.0 (Simple Icons); trademark The FreeBSD Foundation
+- kali.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/kalilinux.svg
+  License: CC0-1.0 (Simple Icons); trademark OffSec / Kali Linux
+- netbsd.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/netbsd.svg
+  License: CC0-1.0 (Simple Icons); trademark The NetBSD Foundation
+- omnios.svg
+  Source:  https://omnios.org/OmniOSce_logo.svg
+  License: Official OmniOSce logo; trademark OmniOSce Association
+- openbsd.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/openbsd.svg
+  License: CC0-1.0 (Simple Icons); trademark OpenBSD
+- oraclelinux.svg
+  Source:  https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/oracle.svg
+  License: Apache-2.0 (dashboard-icons); trademark Oracle
+- rocky.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/rockylinux.svg
+  License: CC0-1.0 (Simple Icons); trademark Rocky Enterprise Software Foundation
+- talos.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/talos.svg
+  License: CC0-1.0 (Simple Icons); trademark Sidero Labs
+- ubuntu.svg
+  Source:  https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/ubuntu.svg
+  License: CC0-1.0 (Simple Icons); trademark Canonical Ltd.
+- windows.svg
+  Source:  https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/windows11/windows11-original.svg
+  License: MIT (Devicon); trademark Microsoft
+- fedora.svg: Simple Icons (CC0-1.0 / Fedora trademark) (https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/fedora.svg)
+- gentoo.svg: Simple Icons (CC0-1.0 / Gentoo Foundation trademark) (https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/gentoo.svg)
+- void.svg: Simple Icons (CC0-1.0 / Void Linux trademark) (https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/voidlinux.svg)
+- chimera.svg: Chimera Linux official artwork (chimera-linux/artwork) (https://raw.githubusercontent.com/chimera-linux/artwork/master/chimera-logo.svg)
+- linux.svg: Minimal Tux silhouette vector emblem created locally for PolyCTF (MIT / educational use)
+- illumos.svg: Minimal illumos phoenix/sun vector emblem created locally for PolyCTF (MIT / educational use)
+- smartos.svg: Minimal SmartOS vector emblem created locally for PolyCTF (MIT / educational use)
+- openindiana.svg: Minimal OpenIndiana vector emblem created locally for PolyCTF (MIT / educational use)
+- macos.svg: Minimal macOS vector emblem created locally for PolyCTF (MIT / educational use)
+- dragonfly.svg: Minimal DragonFly BSD stylized dragonfly vector emblem created locally for PolyCTF (MIT / educational use)
+- nixos.svg: Minimal NixOS hexagonal snowflake vector emblem created locally for PolyCTF (MIT / educational use)
+- opensuse.svg: Minimal openSUSE green spiral chameleon vector emblem created locally for PolyCTF (MIT / educational use)
+- qubes.svg: Minimal Qubes OS isometric blue cube vector emblem created locally for PolyCTF (MIT / educational use)
+- slackware.svg: Minimal Slackware classic S vector emblem created locally for PolyCTF (MIT / educational use)

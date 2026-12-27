@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 84" width="240" height="84" role="img" aria-label="LAB ACTIVE">
+  <defs>
+    <filter id="ink" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="2" seed="7" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <g filter="url(#ink)" fill="none" stroke="#38bdf8">
+    <rect x="5" y="5" width="230" height="74" rx="7" stroke-width="4" stroke-dasharray="18 3 42 2 28 3"/>
+    <rect x="11" y="11" width="218" height="62" rx="4" stroke-width="1.5" opacity="0.85"/>
+    <path d="M22 22 L32 22 M22 22 L22 32 M218 22 L208 22 M218 22 L218 32 M22 62 L32 62 M22 62 L22 52 M218 62 L208 62 M218 62 L218 52" stroke-width="1.6" opacity="0.7"/>
+    <text x="120" y="47" text-anchor="middle" fill="#38bdf8" stroke="none" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="25" font-weight="900" letter-spacing="4">LAB ACTIVE</text>
+    <text x="120" y="64" text-anchor="middle" fill="#38bdf8" stroke="none" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="700" letter-spacing="2.4" opacity="0.82">ISOLATED ARENA // LIVE</text>
+  </g>
+</svg>

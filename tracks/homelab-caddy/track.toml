@@ -1,6 +1,6 @@
 [track]
 id = "homelab-caddy"
-codename = "HomeLab Caddy"
+codename = "HomeLab Caddy: Fronteira do Proxy Reverso"
 version = "1.0"
 mode = "track"
 section = "containers"
@@ -12,7 +12,7 @@ style = "classic"
 difficulty = "easy"
 content_class = "evergreen"
 focus = ["frontend", "backend", "network"]
-summary = "Auditoria de um Home Lab com Devuan, proxy reverso Caddy e backend Node.js focada em cabecalhos de encaminhamento e rotas administrativas."
+summary = "Todo bom laboratório doméstico começa simples: um servidor Devuan, um Caddy elegante cuidando do proxy reverso e um backend Node.js respondendo lá atrás. Até o dia em que cabeçalhos de encaminhamento e rotas de métricas ficam visíveis para quem não deveria. Trace o caminho de cada requisição entre a borda e o aplicativo e feche os desvios."
 unlock_writeup_on_solve = true
 
 [service]

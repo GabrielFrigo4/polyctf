@@ -27,6 +27,7 @@ from polyctf.core.containers import (
     build_container_cmd,
     detect_container_host,
     ensure_incus_network,
+    partition_runtimes_by_host,
     probe_container_runtimes,
     resolve_incus_image,
     run_container_cmd,
@@ -48,8 +49,10 @@ from polyctf.core.hypervisor import (
 )
 from polyctf.core.images import base_image_path, create_cow_overlay, get_image_spec
 from polyctf.core.isa import detect_cpu_isa, is_isa_compatible
+from polyctf.core.lifecycle import clean_runtime, distclean_runtime
+from polyctf.core.paths import get_cache_dir, get_state_dir
 from polyctf.core.security import PolyCTFSecurityError, validate_identifier, validate_level
-from polyctf.core.state import StateStore, get_data_dir
+from polyctf.core.state import StateStore
 from polyctf.core.tracks import (
     TrackSpec,
     builtin_tracks_dir,
@@ -76,27 +79,81 @@ def _extract_tcp_endpoint(cmd: list[str], flag: str) -> str:
 class PolyCTFEngine:
     """Facade coordinating tracks, dynamic flags, VM/container lifecycle, AttackBox, and SQLite state."""
 
-    def __init__(self, data_dir: Path | None = None, extra_track_dirs: list[Path] | None = None) -> None:
-        self.data_dir = (data_dir or get_data_dir()).resolve()
+    def __init__(
+        self,
+        data_dir: Path | None = None,
+        extra_track_dirs: list[Path] | None = None,
+        cache_dir: Path | None = None,
+    ) -> None:
+        self.data_dir = (data_dir or get_state_dir()).resolve()
+        self.state_dir = self.data_dir
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.images_dir = self.data_dir / "images"
+        if cache_dir is not None:
+            self.cache_dir = cache_dir.resolve()
+        elif data_dir is None:
+            self.cache_dir = get_cache_dir().resolve()
+        else:
+            self.cache_dir = (self.data_dir / "cache").resolve()
+        self.images_dir = (self.cache_dir / "images") if data_dir is None else (self.data_dir / "images")
         self.instances_dir = self.data_dir / "instances"
+        self.logs_dir = self.data_dir / "logs"
+        self.reports_dir = self.data_dir / "reports"
         self.user_tracks_dir = self.data_dir / "tracks"
         self.store = StateStore(self.data_dir / "state.db")
         self.secret = load_or_create_secret(self.data_dir)
         self._extra_track_dirs = [self.user_tracks_dir] + (extra_track_dirs or [])
 
+    def clean(self, runtime_log: Path | None = None) -> dict[str, Any]:
+        """Remove logs, temp artifacts, and caches while preserving user progress and imported tracks."""
+        return clean_runtime(state_dir=self.state_dir, cache_dir=self.cache_dir, runtime_log=runtime_log)
+
+    def distclean(self) -> dict[str, Any]:
+        """Completely wipe user state and caches."""
+        return distclean_runtime(state_dir=self.state_dir, cache_dir=self.cache_dir)
+
     def run_doctor(self) -> dict[str, Any]:
         """Return host readiness, hypervisor and container capabilities, CPU ISA, and data paths."""
         info = doctor()
         host_os = detect_container_host()
-        runtimes = probe_container_runtimes()
+        probed = probe_container_runtimes()
+        host_ct, other_ct = partition_runtimes_by_host(probed, host_os)
+        merged_runtimes = dict(info.get("runtimes") or {})
+        merged_other = dict(info.get("other_host_runtimes") or {})
+        for name, avail in host_ct.items():
+            merged_runtimes.setdefault(name, avail)
+        for name, avail in other_ct.items():
+            merged_other.setdefault(name, avail)
+
+        cpu_isa_raw = dict(detect_cpu_isa())
+        host_isa_level = str(cpu_isa_raw.get("isa_level", ""))
+        cpu_isa_raw.setdefault("level", host_isa_level)
+        cpu_isa_raw.setdefault("flags", list(cpu_isa_raw.get("features", [])))
+
+        incompatible_tracks: list[str] = []
+        for trk in discover_tracks(self._extra_track_dirs).values():
+            min_isa = trk.constraints.min_isa
+            if min_isa:
+                ok, _ = is_isa_compatible(host_isa_level, min_isa)
+                if not ok:
+                    incompatible_tracks.append(f"{trk.track_id} ({min_isa})")
+        isa_warning: str | None = None
+        if incompatible_tracks:
+            isa_warning = (
+                f"CPU do host ({host_isa_level or 'desconhecida'}) abaixo do min_isa exigido por: "
+                + ", ".join(sorted(incompatible_tracks))
+            )
+
         profile = CONTAINER_PROFILES.get(host_os)
         info["data_dir"] = str(self.data_dir)
+        info["state_dir"] = str(self.state_dir)
+        info["cache_dir"] = str(self.cache_dir)
         info["host_os"] = host_os
-        info["cpu_isa"] = detect_cpu_isa()
-        info["container_runtimes"] = runtimes
+        info["cpu_isa"] = cpu_isa_raw
+        info["runtimes"] = merged_runtimes
+        info["other_host_runtimes"] = merged_other
+        info["container_runtimes"] = merged_runtimes
         info["container_profile"] = profile
+        info["isa_warning"] = isa_warning
         return info
 
     def evaluate_track_compatibility(
@@ -344,11 +401,11 @@ class PolyCTFEngine:
         }
 
     @staticmethod
-    def _load_oneshot_static_flag(track: TrackSpec) -> str | None:
-        """Read DEFAULT_RECEIPT from a oneshot track app.py without executing it."""
+    def _load_challenge_static_flag(track: TrackSpec) -> str | None:
+        """Read DEFAULT_RECEIPT from a challenge track app.py without executing it."""
         import ast as _ast
 
-        if track.mode != "oneshot":
+        if track.mode != "challenge":
             return None
         app_path = track.root_dir / "app.py"
         if not app_path.is_file():
@@ -380,7 +437,7 @@ class PolyCTFEngine:
                 flag, track.track_id, "debian64", lvl_spec.number, self.secret, prefix=track.flag_prefix
             )
         if not ok:
-            static_flag = self._load_oneshot_static_flag(track)
+            static_flag = self._load_challenge_static_flag(track)
             if static_flag and _hmac.compare_digest(flag.strip(), static_flag):
                 ok = True
         already_solved = False
@@ -415,7 +472,12 @@ class PolyCTFEngine:
         """Prepare artifacts and launch or dry-run a track VM (host native driver) or system container."""
         track = self.get_track(track_id)
         clean_os = normalize_os_id(validate_identifier(os_id, "os_id"))
-        clean_runtime = validate_identifier(runtime or default_vm_runtime(), "runtime")
+        raw_runtime = (runtime or "").strip().lower()
+        clean_runtime = (
+            default_vm_runtime()
+            if raw_runtime in ("", "any", "vm")
+            else validate_identifier(raw_runtime, "runtime")
+        )
         if clean_os not in track.supported_oses:
             raise PolyCTFSecurityError(f"OS {clean_os!r} not supported by {track.track_id}")
         plat = sys.platform.lower()
@@ -494,7 +556,8 @@ class PolyCTFEngine:
                 monitor_sock = str(resolve_unix_socket_path(inst_dir, vm_name, "monitor"))
                 console_command = f"socat -,raw,echo=0 UNIX-CONNECT:{serial_sock}"
             vm_bin = launch_spec.qemu_binary
-        ssh_command = f"ssh -p {ports[22]} {img_spec.default_user}@127.0.0.1"
+        null_hosts = "NUL" if _is_windows() else "/dev/null"
+        ssh_command = f"ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile={null_hosts} -p {ports[22]} {img_spec.default_user}@127.0.0.1"
 
         pid: int | None = None
         status = "dry-run"
@@ -542,6 +605,8 @@ class PolyCTFEngine:
         allow_system_containers: bool,
     ) -> dict[str, Any]:
         host_os = detect_container_host()
+        if runtime in ("", "any", "vm"):
+            raise PolyCTFSecurityError(f"Unsupported system container runtime: {runtime!r}")
         if not dry_run and not allow_system_containers:
             raise PolyCTFSecurityError(
                 "System containers require explicit opt-in (allow_system_containers=true) or dry_run=true."
@@ -571,7 +636,8 @@ class PolyCTFEngine:
                 raise FileNotFoundError(f"Missing container runtime binary: {cmd[0]}")
             run_container_cmd(cmd)
             status = "running"
-        ssh_command = f"ssh -p {ports[22]} root@127.0.0.1"
+        null_hosts = "NUL" if _is_windows() else "/dev/null"
+        ssh_command = f"ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile={null_hosts} -p {ports[22]} root@127.0.0.1"
         console_command = " ".join(cmd)
         record = {
             "track_id": track.track_id,
@@ -750,7 +816,7 @@ class PolyCTFEngine:
             "ports": {"22": ssh_port},
             "serial_sock": str(plan.get("serial_sock", "")),
             "monitor_sock": str(plan.get("monitor_sock", "")),
-            "ssh_command": str(commands.get("ssh_command", f"ssh -p {ssh_port} {clean_os}@127.0.0.1")),
+            "ssh_command": str(commands.get("ssh_command", f"ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile={('NUL' if _is_windows() else '/dev/null')} -p {ssh_port} {clean_os}@127.0.0.1")),
             "console_command": str(commands.get("console_command", "")),
         }
         if not dry_run:

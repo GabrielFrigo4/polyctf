@@ -1,6 +1,6 @@
 [track]
 id = "posix-cgi"
-codename = "POSIX CGI"
+codename = "POSIX CGI: Fronteira de Parsing no OpenBSD"
 version = "1.0"
 mode = "track"
 section = "vms"
@@ -12,7 +12,7 @@ style = "classic"
 difficulty = "medium"
 content_class = "evergreen"
 focus = ["backend", "binary", "os"]
-summary = "Auditoria defensiva de uma interface CGI em C11 e POSIX sh no OpenBSD avaliando parsing de parametros e isolamento de configuracao."
+summary = "Direto dos clássicos que sobrevivem ao tempo, uma interface CGI escrita em C11 e POSIX `sh` roda enxuta sobre OpenBSD. Sem frameworks pesados para esconder erros, cada byte de query string e cada aspas no shell ganham importância absoluta. Examine o parsing de entrada, separe configuração de execução e descubra onde a simplicidade foi testada além do limite."
 unlock_writeup_on_solve = true
 
 [service]

@@ -17,12 +17,26 @@
 		openbsd: "OpenBSD",
 		netbsd: "NetBSD",
 		omnios: "OmniOS",
+		illumos: "illumos",
+		smartos: "SmartOS",
+		openindiana: "OpenIndiana",
+		macos: "macOS",
+		linux: "Linux",
 		kali: "Kali Linux",
 		amazonlinux: "Amazon Linux",
 		oraclelinux: "Oracle Linux",
 		azurelinux: "Azure Linux",
 		flatcar: "Flatcar Linux",
 		talos: "Talos Linux",
+		fedora: "Fedora",
+		chimera: "Chimera Linux",
+		gentoo: "Gentoo",
+		void: "Void Linux",
+		dragonfly: "DragonFly BSD",
+		nixos: "NixOS",
+		opensuse: "openSUSE",
+		qubes: "Qubes OS",
+		slackware: "Slackware",
 	});
 
 	const ALLOWED_OS = new Set(Object.keys(OS_LABELS));
@@ -42,16 +56,30 @@
 		if (raw.includes("alma")) return "almalinux";
 		if (raw.includes("artix")) return "artix";
 		if (raw.includes("arch")) return "arch";
+		if (raw.includes("dragonfly")) return "dragonfly";
 		if (raw.includes("freebsd")) return "freebsd";
 		if (raw.includes("openbsd")) return "openbsd";
 		if (raw.includes("netbsd")) return "netbsd";
-		if (raw.includes("omnios") || raw.includes("illumos")) return "omnios";
+		if (raw.includes("smartos")) return "smartos";
+		if (raw.includes("openindiana") || raw === "oi") return "openindiana";
+		if (raw.includes("omnios")) return "omnios";
+		if (raw.includes("illumos")) return "illumos";
+		if (raw.includes("macos") || raw.includes("darwin") || raw.includes("osx")) return "macos";
 		if (raw.includes("kali")) return "kali";
 		if (raw.includes("amazon") || raw === "amzn") return "amazonlinux";
 		if (raw.includes("oracle") || raw === "ol") return "oraclelinux";
 		if (raw.includes("azure") || raw.includes("mariner")) return "azurelinux";
 		if (raw.includes("flatcar")) return "flatcar";
 		if (raw.includes("talos")) return "talos";
+		if (raw.includes("fedora")) return "fedora";
+		if (raw.includes("chimera")) return "chimera";
+		if (raw.includes("gentoo")) return "gentoo";
+		if (raw.includes("void")) return "void";
+		if (raw.includes("nixos") || raw === "nix") return "nixos";
+		if (raw.includes("opensuse") || raw.includes("suse")) return "opensuse";
+		if (raw.includes("qubes")) return "qubes";
+		if (raw.includes("slackware") || raw.includes("slack")) return "slackware";
+		if (raw.includes("linux")) return "linux";
 		return "";
 	}
 
@@ -107,5 +135,6 @@
 		ALLOWED_OS: Object.freeze(Array.from(ALLOWED_OS)),
 		normalizeOsId,
 		renderOsIcon,
+		icon: renderOsIcon,
 	};
 })();

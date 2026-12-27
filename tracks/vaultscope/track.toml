@@ -1,9 +1,9 @@
 [track]
 id = "vaultscope"
 codename = "VaultScope: Isolamento Multi-Tenant"
-summary = "Audite uma API de relatórios corporativos onde o cabeçalho de organização não é confrontado com o dono da sessão."
+summary = "Em um cofre de relatórios corporativos compartilhado por várias empresas, uma única parede invisível separa dados de clientes diferentes. O cabeçalho de organização chega educadamente na requisição, mas o servidor esqueceu de perguntar se ele realmente pertence ao dono da sessão. Teste a fronteira multi-tenant e documente o risco antes do vazamento real."
 version = "1.0"
-mode = "oneshot"
+mode = "challenge"
 difficulty = "medium"
 content_class = "evergreen"
 focus = ["backend", "logic"]

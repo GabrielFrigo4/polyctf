@@ -38,41 +38,45 @@ def _detect_linux_distro_hint() -> str:
     return "linux"
 
 
+_VM_INSTALL_HINTS: dict[str, str] = {
+    "freebsd": "Habilite bhyve no kernel (kldload vmm) e instale sysutils/bhyve-firmware.",
+    "openbsd": "Habilite vmd no OpenBSD (rcctl enable vmd && rcctl start vmd).",
+    "illumos": "Habilite bhyve/zones no OmniOS (pkg install pkg:/system/zones/brand/bhyve) e use zoneadm/zadm.",
+    "windows": "winget install SoftwareFreedomConservancy.QEMU (adicione C:\\Program Files\\qemu ao PATH)",
+    "netbsd": "pkgin install qemu",
+    "darwin": "brew install qemu",
+    "fedora": "sudo dnf install qemu-system-x86 qemu-img",
+    "arch": "sudo pacman -S qemu-full",
+    "alpine": "doas apk add qemu-system-x86_64 qemu-img",
+}
+
+_ACCEL_FIX_HINTS: dict[str, str] = {
+    "windows": (
+        "No PowerShell como Administrador (Windows 11 Home ou Pro): "
+        "DISM /online /Enable-Feature /FeatureName:HypervisorPlatform /All e reinicie."
+    ),
+    "linux": "sudo usermod -aG kvm $USER (faça logout/login e confirme VT-x ou AMD-V ativo na BIOS).",
+    "netbsd": "Adicione o usuário ao grupo nvmm e carregue o módulo nvmm no kernel.",
+    "freebsd": "Carregue o módulo vmm (doas kldload vmm) e confirme VT-x/AMD-V ativo na BIOS.",
+    "openbsd": "Ative o serviço vmd (doas rcctl enable vmd && doas rcctl start vmd).",
+    "illumos": "Confirme VT-x/AMD-V com EPT/SVM (bhhwcompat) e suporte a bhyve em branded zones.",
+    "darwin": "Verifique sysctl kern.hv_support (deve ser 1) e QEMU compilado com suporte HVF.",
+}
+
+
 def _vm_driver_install_hint(host_os: str, distro: str) -> str:
-    if host_os == "freebsd":
-        return "Habilite bhyve no kernel (kldload vmm) e instale sysutils/bhyve-firmware."
-    if host_os == "openbsd":
-        return "Habilite vmd no OpenBSD (rcctl enable vmd && rcctl start vmd)."
-    if host_os == "windows":
-        return "winget install SoftwareFreedomConservancy.QEMU (adicione C:\\Program Files\\qemu ao PATH)"
-    if host_os == "netbsd":
-        return "pkgin install qemu"
-    if host_os == "darwin":
-        return "brew install qemu"
-    if distro == "fedora":
-        return "sudo dnf install qemu-system-x86 qemu-img"
-    if distro == "arch":
-        return "sudo pacman -S qemu-full"
-    if distro == "alpine":
-        return "doas apk add qemu-system-x86_64 qemu-img"
-    return "sudo apt install qemu-system-x86 qemu-utils"
+    return (
+        _VM_INSTALL_HINTS.get(host_os)
+        or _VM_INSTALL_HINTS.get(distro)
+        or "sudo apt install qemu-system-x86 qemu-utils"
+    )
 
 
 def _accel_fix_hint(host_os: str) -> str:
-    if host_os == "windows":
-        return (
-            "No PowerShell como Administrador (Windows 11 Home ou Pro): "
-            "DISM /online /Enable-Feature /FeatureName:HypervisorPlatform /All e reinicie."
-        )
-    if host_os == "linux":
-        return "sudo usermod -aG kvm $USER (faça logout/login e confirme VT-x ou AMD-V ativo na BIOS)."
-    if host_os == "netbsd":
-        return "Adicione o usuário ao grupo nvmm e carregue o módulo nvmm no kernel."
-    if host_os == "freebsd":
-        return "Carregue o módulo vmm (doas kldload vmm) e confirme VT-x/AMD-V ativo na BIOS."
-    if host_os == "openbsd":
-        return "Ative o serviço vmd (doas rcctl enable vmd && doas rcctl start vmd)."
-    return "Verifique se a virtualização por hardware está ativada na BIOS/UEFI."
+    return _ACCEL_FIX_HINTS.get(
+        host_os,
+        "Verifique se a virtualização por hardware está ativada na BIOS/UEFI.",
+    )
 
 
 def run_doctor_smoke(data_dir: Path, timeout_sec: float = 5.0) -> dict[str, Any]:
@@ -163,6 +167,21 @@ def run_doctor_smoke(data_dir: Path, timeout_sec: float = 5.0) -> dict[str, Any]
                 "detail": f"{vmctl_path} pronto (driver único do OpenBSD)"
                 if vm_binaries_ok
                 else "vmctl ausente no PATH (modo simulação/dry-run ativo)",
+                "fix_pt": None if vm_binaries_ok else _vm_driver_install_hint(host_os, distro),
+            }
+        )
+    elif host_os == "illumos":
+        bhyve_path = shutil.which("bhyve")
+        zoneadm_path = shutil.which("zoneadm")
+        vm_binaries_ok = bool(bhyve_path and zoneadm_path)
+        checks.append(
+            {
+                "id": "vm_driver",
+                "label": "Driver de VM (bhyve / zones)",
+                "status": "pass" if vm_binaries_ok else "warn",
+                "detail": f"{bhyve_path} + {zoneadm_path} prontos (driver nativo do illumos)"
+                if vm_binaries_ok
+                else "bhyve/zoneadm ausentes no PATH (modo simulação/dry-run ativo)",
                 "fix_pt": None if vm_binaries_ok else _vm_driver_install_hint(host_os, distro),
             }
         )

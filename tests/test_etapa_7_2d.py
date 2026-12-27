@@ -46,7 +46,7 @@ class TestEtapa72D(unittest.TestCase):
         code_bad, _ = self._get_json("/api/academy/article/m9")
         self.assertEqual(code_bad, 404)
 
-    def test_all_eight_oneshot_challenges_verify(self) -> None:
+    def test_all_eight_challenge_challenges_verify(self) -> None:
         expected = {
             "badgeforge",
             "cookiejar",
@@ -57,10 +57,10 @@ class TestEtapa72D(unittest.TestCase):
             "proxyrelay",
             "vaultscope",
         }
-        code, data = self._get_json("/api/tracks?mode=oneshot")
+        code, data = self._get_json("/api/tracks?mode=challenge")
         self.assertEqual(code, 200)
         ids = {t["id"] for t in data["tracks"]}
-        self.assertTrue(expected.issubset(ids), f"Missing oneshots: {expected - ids}")
+        self.assertTrue(expected.issubset(ids), f"Missing challenges: {expected - ids}")
         for tid in ("cookiejar", "proxyrelay", "elfaudit"):
             res = self.engine.verify_track(tid, builtin_only=True)
             self.assertTrue(res["passed"], f"Verifier failed for {tid}: {res}")

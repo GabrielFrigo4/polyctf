@@ -2,8 +2,12 @@
 	"use strict";
 
 	const { el, box, button, bindRovingKeys } = window.PolyAPI;
-	const { renderGlossaryTab, renderSystemsTab, renderToolsTab, renderIndexTab } =
-		window.PolyAlmanacTabs;
+	const tabsApi = () => window.PolyAlmanacTabs || {};
+	let lastOpHash = "";
+	document.addEventListener("poly:route", (evt) => {
+		const path = (evt.detail && evt.detail.path) || "";
+		if (path.startsWith("op/")) lastOpHash = `#${path}`;
+	});
 
 	function renderManualsTab(tracks, initialTrackId) {
 		const withAlm = tracks.filter((t) => t.has_almanac);
@@ -22,20 +26,21 @@
 			class: "select-input",
 			"aria-label": "Selecionar manual",
 		});
-		const chips = box("pill-row");
+		const modeSlot = box("almanac-mode-slot");
+		const toolbar = box("almanac-toolbar", [filterInput, select, modeSlot]);
 		const slot = box("manual-slot");
 		let active = withAlm.find((t) => t.id === initialTrackId) || withAlm[0];
 
 		function showTrack(track) {
 			active = track;
 			select.value = track.id;
-			chips
-				.querySelectorAll(".pill")
-				.forEach((p) => p.classList.toggle("active", p.dataset.id === track.id));
 			const almanacPanel = window.PolyOpsIntel && window.PolyOpsIntel.almanacPanel;
 			if (typeof almanacPanel === "function") {
-				slot.replaceChildren(almanacPanel(track, { hideGlobalLink: true }));
+				slot.replaceChildren(
+					almanacPanel(track, { hideGlobalLink: true, toolbarSlot: modeSlot }),
+				);
 			} else {
+				modeSlot.replaceChildren();
 				slot.replaceChildren(
 					el("p", { class: "muted" }, "Painel de manuais indisponível no momento."),
 				);
@@ -46,13 +51,12 @@
 			select.replaceChildren();
 			const filtered = withAlm.filter((t) => {
 				if (!q) return true;
-				const hay =
-					`${t.id} ${t.codename || ""} ${t.title || ""} ${(t.focus || []).join(" ")}`.toLowerCase();
+				const hay = `${t.id} ${t.codename || ""} ${t.title || ""} ${(t.focus || []).join(" ")}`.toLowerCase();
 				return hay.includes(q);
 			});
 			const groups = [
-				["Desafios", filtered.filter((t) => t.mode === "oneshot")],
-				["Trilhas", filtered.filter((t) => t.mode !== "oneshot")],
+				["Desafios", filtered.filter((t) => t.mode === "challenge")],
+				["Trilhas", filtered.filter((t) => t.mode !== "challenge")],
 			];
 			groups.forEach(([label, items]) => {
 				if (!items.length) return;
@@ -60,9 +64,7 @@
 				items.forEach((t) => {
 					const vols = (t.almanac_volumes || []).length;
 					const tag = vols > 1 ? ` (${vols} vols)` : "";
-					og.appendChild(
-						el("option", { value: t.id }, `${t.codename || t.id}${tag}`),
-					);
+					og.appendChild(el("option", { value: t.id }, `${t.codename || t.id}${tag}`));
 				});
 				select.appendChild(og);
 			});
@@ -73,11 +75,6 @@
 			}
 		}
 
-		withAlm.slice(0, 6).forEach((t) => {
-			const chip = button(t.codename || t.id, () => showTrack(t), "pill");
-			chip.dataset.id = t.id;
-			chips.appendChild(chip);
-		});
 		select.addEventListener("change", () => {
 			const picked = withAlm.find((t) => t.id === select.value);
 			if (picked) showTrack(picked);
@@ -87,7 +84,7 @@
 		);
 
 		populateSelect("");
-		wrap.append(filterInput, chips, select, slot);
+		wrap.append(toolbar, slot);
 		showTrack(active);
 		return wrap;
 	}
@@ -102,28 +99,30 @@
 		const manualTrackId = (params && params.manualTrackId) || "";
 
 		const wrap = box("screen-almanac");
-		const header = box("screen-header", [
-			button("← Menu", () => router.navigate("#menu"), "btn btn-ghost"),
-			el("h1", {}, "Almanaque PolyCTF"),
-		]);
+		const headerKids = [button("← Menu", () => router.navigate("#menu"), "btn btn-ghost")];
+		if (lastOpHash) {
+			headerKids.push(button("← Voltar para Operação", () => router.navigate(lastOpHash), "btn btn-primary"));
+		}
+		headerKids.push(el("h1", {}, "Almanaque PolyCTF"));
+		const header = box("screen-header", headerKids);
+		const callTab = (name, ...args) => {
+			const fn = tabsApi()[name];
+			return typeof fn === "function" ? fn(...args) : el("p", { class: "muted" }, "Aba indisponível.");
+		};
 
 		const tabs = [
-			{
-				id: "manuals",
-				label: "Manuais de Desafios",
-				render: () => renderManualsTab(tracks, manualTrackId),
-			},
-			{ id: "glossary", label: "Glossário", render: () => renderGlossaryTab(term) },
-			{ id: "systems", label: "Sistemas e Mitigações", render: () => renderSystemsTab() },
-			{ id: "tools", label: "AttackBox e Ferramentas", render: () => renderToolsTab() },
-			{
-				id: "index",
-				label: "Índice Completo",
-				render: () => renderIndexTab(tracks, router),
-			},
+			{ id: "manuals", label: "Manuais", render: () => renderManualsTab(tracks, manualTrackId) },
+			{ id: "glossary", label: "Glossário", render: () => callTab("renderGlossaryTab", term) },
+			{ id: "os23", label: "Sistemas", render: () => callTab("renderOsCardsTab") },
+			{ id: "systems", label: "Mitigações", render: () => callTab("renderSystemsTab") },
+			{ id: "tools", label: "AttackBox", render: () => callTab("renderToolsTab") },
+			{ id: "index", label: "Ações", render: () => callTab("renderIndexTab", tracks, router) },
 		];
 
-		const bar = el("div", { class: "tab-bar", role: "tablist" });
+		const bar = el("div", {
+			class: "tab-bar alm-tab-bar",
+			role: "tablist",
+		});
 		const panel = box("almanac-body");
 		const cache = new Map();
 
@@ -143,7 +142,12 @@
 		tabs.forEach((t) => {
 			const b = el(
 				"button",
-				{ type: "button", class: "tab-btn", role: "tab", "data-tab": t.id },
+				{
+					type: "button",
+					class: "tab-btn alm-tab-btn",
+					role: "tab",
+					"data-tab": t.id,
+				},
 				t.label,
 			);
 			b.addEventListener("click", () => activate(t.id));

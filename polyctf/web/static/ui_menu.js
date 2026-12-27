@@ -3,12 +3,17 @@
 
 	const { el, box, apiShutdown } = window.PolyAPI;
 	let activeKeyHandler = null;
+	let activeWheelHandler = null;
 	let activeRouteCleanup = null;
 
 	function detachMenuKeys() {
 		if (activeKeyHandler) {
 			document.removeEventListener("keydown", activeKeyHandler);
 			activeKeyHandler = null;
+		}
+		if (activeWheelHandler) {
+			document.removeEventListener("wheel", activeWheelHandler);
+			activeWheelHandler = null;
 		}
 		if (activeRouteCleanup) {
 			document.removeEventListener("poly:route", activeRouteCleanup);
@@ -39,17 +44,17 @@
 				hash: "#select/campaign",
 			},
 			{
-				id: "oneshot",
+				id: "challenge",
 				glyph: "II",
 				title: "Desafios",
 				desc: "Missões independentes e verificáveis por camada e dificuldade.",
-				hash: "#select/oneshot",
+				hash: "#select/challenge",
 			},
 			{
 				id: "academy",
 				glyph: "III",
 				title: "Academia",
-				desc: "Mapas visuais interativos, artigos técnicos e terminal Sun Tzu.",
+				desc: "Mapas visuais interativos, artigos técnicos e Terminal de Campo.",
 				hash: "#academy",
 			},
 			{
@@ -76,8 +81,19 @@
 		];
 	}
 
+	function moveFocus(list, delta) {
+		const items = Array.from(list.querySelectorAll(".menu-btn:not(:disabled)"));
+		if (!items.length) return;
+		const cur = items.indexOf(document.activeElement);
+		let next = 0;
+		if (delta > 0) next = cur === -1 ? 0 : (cur + 1) % items.length;
+		else next = cur === -1 ? items.length - 1 : (cur - 1 + items.length) % items.length;
+		items[next].focus();
+	}
+
 	function attachMenuKeys(list) {
 		detachMenuKeys();
+		let lastWheel = 0;
 		activeKeyHandler = (evt) => {
 			if (!list.isConnected) {
 				detachMenuKeys();
@@ -90,14 +106,22 @@
 			const items = Array.from(list.querySelectorAll(".menu-btn:not(:disabled)"));
 			if (!items.length) return;
 			evt.preventDefault();
-			const cur = items.indexOf(document.activeElement);
-			let next = 0;
-			if (key === "ArrowDown") next = cur === -1 ? 0 : (cur + 1) % items.length;
-			else if (key === "ArrowUp")
-				next = cur === -1 ? items.length - 1 : (cur - 1 + items.length) % items.length;
-			else if (key === "Home") next = 0;
-			else if (key === "End") next = items.length - 1;
-			items[next].focus();
+			if (key === "ArrowDown") moveFocus(list, 1);
+			else if (key === "ArrowUp") moveFocus(list, -1);
+			else if (key === "Home") items[0].focus();
+			else if (key === "End") items[items.length - 1].focus();
+		};
+		activeWheelHandler = (evt) => {
+			if (!list.isConnected) {
+				detachMenuKeys();
+				return;
+			}
+			if (evt.ctrlKey || evt.altKey || evt.metaKey) return;
+			if (Math.abs(evt.deltaY) < 8) return;
+			const now = Date.now();
+			if (now - lastWheel < 120) return;
+			lastWheel = now;
+			moveFocus(list, evt.deltaY > 0 ? 1 : -1);
 		};
 		activeRouteCleanup = (evt) => {
 			const routePath = evt && evt.detail && evt.detail.path;
@@ -106,6 +130,7 @@
 			}
 		};
 		document.addEventListener("keydown", activeKeyHandler);
+		document.addEventListener("wheel", activeWheelHandler, { passive: true });
 		document.addEventListener("poly:route", activeRouteCleanup);
 	}
 

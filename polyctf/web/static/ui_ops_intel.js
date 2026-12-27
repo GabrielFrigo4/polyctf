@@ -49,12 +49,12 @@
 		const tabs = [
 			{
 				id: "briefing",
-				label: "Briefing",
+				label: "Missão",
 				render: () => briefingPanel(track, solvedKeys, osId),
 			},
 			{
 				id: "leaks",
-				label: "Evidências/Leaks",
+				label: "Evidências",
 				render: () => leaksPanel(track),
 			},
 			{
@@ -69,7 +69,7 @@
 			},
 			{
 				id: "tutorial",
-				label: "Walkthrough Guiado",
+				label: "Guia Passo a Passo",
 				render: () => tutorialPanel(track, level),
 			},
 		];
@@ -79,7 +79,7 @@
 		if (track.has_dossier) {
 			tabs.push({ id: "dossier", label: "Dossiê", render: () => dossierPanel(track) });
 		}
-		tabs.push({ id: "writeup", label: "Writeup", render: () => writeupPanel(track, osId) });
+		tabs.push({ id: "writeup", label: "Solução Comentada", render: () => writeupPanel(track, osId) });
 		if (hqCard) {
 			tabs.push({ id: "hq", label: "Operador HQ", render: () => hqCard });
 		}

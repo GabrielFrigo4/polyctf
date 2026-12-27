@@ -1,11 +1,11 @@
 [track]
 id = "network-pivoting"
-codename = "Crossbridge"
+codename = "Crossbridge: Rota de Pivoting e Firewalls"
 version = "2.0"
 section = "vms"
 runtime = "qemu"
 style = "network-pivoting"
-summary = "Network pivoting e auditoria de firewalls comparando nftables, firewalld, pf, npf e ipfilter na topologia AttackBox -> Pivot -> Alvo."
+summary = "Entre a estação de ataque e o alvo final existe uma ponte discreta chamada pivot, cercada por regras de firewall que mudam de sotaque em cada sistema operacional. Do `nftables` ao `firewalld`, do `pf` ao `npf` e `ipfilter`, uma única porta aberta para o segmento errado muda todo o mapa. Cartografe a topologia e reconstrua o isolamento Zero-Trust."
 supported_oses = ["debian", "rocky", "alpine", "freebsd", "openbsd", "netbsd", "omnios"]
 
 mode = "track"

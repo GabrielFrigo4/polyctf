@@ -20,7 +20,13 @@ X86_64_V4_FEATURES: frozenset[str] = frozenset(
 )
 
 X86_64_LEVEL_ORDER: tuple[str, ...] = ("x86-64-v1", "x86-64-v2", "x86-64-v3", "x86-64-v4")
+ARM64_LEVEL_ORDER: tuple[str, ...] = ("armv8.0-a", "armv8.1-a", "armv8.2-a")
 RISCV64_LEVEL_ORDER: tuple[str, ...] = ("riscv64", "rva20", "rva22", "rva23")
+ISA_ORDER: dict[str, tuple[str, ...]] = {
+    "x86_64": X86_64_LEVEL_ORDER,
+    "arm64": ARM64_LEVEL_ORDER,
+    "riscv64": ("rva20", "rva22", "rva23"),
+}
 
 _FLAG_ALIASES: dict[str, str] = {
     "pni": "sse3",
@@ -55,6 +61,9 @@ def normalize_isa_level(level: str) -> str:
         "x86-64-v4": "x86-64-v4",
         "aarch64": "arm64",
         "arm64": "arm64",
+        "armv8.0-a": "armv8.0-a",
+        "armv8.1-a": "armv8.1-a",
+        "armv8.2-a": "armv8.2-a",
         "riscv64": "riscv64",
         "rv64": "riscv64",
         "rva20": "rva20",
@@ -188,6 +197,15 @@ def parse_proc_cpuinfo(text: str, arch_hint: str = "") -> dict[str, Any]:
     }
 
 
+_CPU_FEATURE_PREFIXES: tuple[str, ...] = (
+    "machdep.cpu.",
+    "features",
+    "amd features",
+    "structured extended features",
+    "cpu0:",
+)
+
+
 def parse_sysctl_output(text: str, os_name: str = "freebsd", arch_hint: str = "x86_64") -> dict[str, Any]:
     """Deterministically parse FreeBSD/OpenBSD/NetBSD sysctl or dmesg feature lines."""
     arch = _normalize_arch(arch_hint)
@@ -203,12 +221,15 @@ def parse_sysctl_output(text: str, os_name: str = "freebsd", arch_hint: str = "x
         if stripped.startswith("CPU:") and not model:
             model = stripped[4:].strip()
             continue
+        low = stripped.lower()
+        if not low.startswith(_CPU_FEATURE_PREFIXES):
+            continue
         for match in re.findall(r"<([^>]+)>", stripped):
             raw_tokens.extend(match.split(","))
-        if "features" in stripped.lower() and ":" in stripped:
+        if "features" in low and ":" in stripped:
             rhs = stripped.split(":", 1)[1]
             raw_tokens.extend(re.split(r"[\s,]+", rhs))
-        elif "avx" in stripped.lower() or "sse4" in stripped.lower():
+        elif "avx" in low or "sse4" in low:
             raw_tokens.extend(re.split(r"[\s,]+", stripped))
 
     features = _normalize_feature_tokens(raw_tokens)
@@ -394,8 +415,19 @@ def is_isa_compatible(host_isa: str, min_isa: str) -> tuple[bool, str]:
             return True, f"Host {host} satisfies {req}."
         return False, f"Host {host} is below required {req}."
 
-    if req == "arm64":
+    if req in ARM64_LEVEL_ORDER:
         if host == "arm64":
+            if req == "armv8.0-a":
+                return True, f"Host arm64 satisfies {req}."
+            return False, f"Host arm64 tier unknown; requires {req}."
+        if host not in ARM64_LEVEL_ORDER:
+            return False, f"Cross-architecture mismatch: host is {host}, target requires {req}."
+        if ARM64_LEVEL_ORDER.index(host) >= ARM64_LEVEL_ORDER.index(req):
+            return True, f"Host {host} satisfies {req}."
+        return False, f"Host {host} is below required {req}."
+
+    if req == "arm64":
+        if host == "arm64" or host in ARM64_LEVEL_ORDER:
             return True, "Host arm64 satisfies arm64."
         return False, f"Cross-architecture mismatch: host is {host}, target requires arm64."
 

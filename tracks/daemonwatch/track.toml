@@ -1,9 +1,9 @@
 [track]
 id = "daemonwatch"
-codename = "DaemonWatch: Auditoria de Serviços Unix"
-summary = "Inspecione unidades de serviço, permissões de arquivos e caminhos de configuração de um painel de telemetria Unix."
+codename = "DaemonWatch: Vigília dos Serviços Unix"
+summary = "Por trás de um painel elegante de telemetria Unix, silenciosos daemons acordam com mais poder do que o necessário. Uma unidade configurada no modo confortável, um arquivo de configuração solto demais ou um caminho gravável por qualquer conta bastam para transformar monitoramento em controle total. Revise as engrenagens e contenha o excesso de privilégio."
 version = "1.0"
-mode = "oneshot"
+mode = "challenge"
 difficulty = "medium"
 content_class = "evergreen"
 focus = ["os"]

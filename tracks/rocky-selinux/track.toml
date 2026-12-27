@@ -1,12 +1,12 @@
 [track]
 id = "rocky-selinux"
-codename = "Labelled Cage"
+codename = "Rocky SELinux: Jaula Rotulada em Enforcing"
 version = "2.1"
 section = "specialized"
 runtime = "qemu"
 primary_os = "rocky"
 style = "specialized"
-summary = "Trilha assinatura do Rocky Linux cobrindo SELinux Enforcing/AVC, firewalld e Podman rootless."
+summary = "No universo corporativo RPM, o primeiro instinto diante de um erro de permissão costuma ser desligar o SELinux e torcer pelo melhor. Aqui, fazemos o oposto: mergulhamos em contextos de tipo, logs AVC, zonas do `firewalld` e containers Podman rootless até a jaula encaixar sem atrito. Descubra onde o rótulo protege e onde a exceção sobra."
 supported_oses = ["rocky"]
 
 mode = "track"

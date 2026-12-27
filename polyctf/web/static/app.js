@@ -15,8 +15,17 @@
 		"omnios",
 	];
 
+	function iconEl(name, size) {
+		const uiIcon = window.PolyUIIcons && window.PolyUIIcons.uiIcon;
+		return typeof uiIcon === "function" ? uiIcon(name, size || 16) : null;
+	}
+
 	function back(label) {
-		return button(label || "← Menu", "btn-ghost", () => navigate("#menu"));
+		const btn = button("", "btn-ghost", () => navigate("#menu"));
+		const svg = iconEl("arrowLeft", 16);
+		if (svg) btn.append(svg, document.createTextNode(` ${label || "Menu"}`));
+		else btn.textContent = label || "Menu";
+		return btn;
 	}
 
 	function delegate(ns, title) {
@@ -42,20 +51,32 @@
 		if (!pill) return null;
 		const info = existingDoctor || (await apiGet("/api/doctor").catch(() => null));
 		if (!info) {
-			pill.textContent = "Diagnóstico: indisponível";
+			pill.textContent = "Host Pendente";
 			pill.className = "pill pill-doctor pill-warn";
 			return null;
 		}
-		const osLabel = info.host_os || info.platform || "host";
-		const driver = info.vm_driver || info.accel || "vm";
+		const verEl = document.getElementById("topbar-version");
+		if (verEl && info.version) { verEl.textContent = `v${info.version}`; verEl.hidden = false; }
+		const driver = info.vm_driver || info.accel || "";
+		const suffix = driver && driver !== "unavailable" ? ` · ${driver}` : "";
 		if (info.ready) {
-			pill.textContent = `Host OK · ${osLabel} (${driver})`;
+			pill.textContent = `Host OK${suffix}`;
 			pill.className = "pill pill-doctor pill-ok";
 		} else {
-			pill.textContent = `Host Pendente · ${osLabel} (${driver})`;
+			pill.textContent = `Host Pendente${suffix}`;
 			pill.className = "pill pill-doctor pill-warn";
 		}
 		return info;
+	}
+
+	function setIconBtn(btn, iconName, label, pressed) {
+		btn.classList.add("btn", "btn-icon");
+		btn.setAttribute("aria-pressed", pressed ? "true" : "false");
+		btn.setAttribute("aria-label", label);
+		btn.title = label;
+		const svg = iconEl(iconName, 16);
+		if (svg) btn.replaceChildren(svg);
+		else btn.textContent = label;
 	}
 
 	function wireAudioToggles() {
@@ -63,43 +84,68 @@
 		const ambBtn = document.getElementById("ambient-toggle");
 		if (sfxBtn) {
 			const sync = () => {
-				const muted = window.PolySFX && window.PolySFX.isMuted ? window.PolySFX.isMuted() : false;
-				sfxBtn.textContent = muted ? "SFX: Mudo" : "SFX: On";
-				sfxBtn.setAttribute("aria-pressed", muted ? "false" : "true");
+				const sfx = window.PolySFX;
+				const muted = sfx && sfx.isMuted ? Boolean(sfx.isMuted()) : sfx && sfx.getState ? Boolean(sfx.getState().muted) : false;
+				setIconBtn(
+					sfxBtn,
+					muted ? "mute" : "volume",
+					muted ? "Efeitos sonoros: mudo" : "Efeitos sonoros: ligado",
+					!muted,
+				);
 			};
 			sync();
 			sfxBtn.addEventListener("click", () => {
 				const sfx = window.PolySFX;
 				if (!sfx) return;
-				const next = !(sfx.isMuted ? sfx.isMuted() : false);
-				if (sfx.setMuted) sfx.setMuted(next);
+				if (sfx.toggleMute) {
+					sfx.toggleMute();
+				} else if (sfx.setMuted) {
+					const cur = sfx.isMuted ? Boolean(sfx.isMuted()) : sfx.getState ? Boolean(sfx.getState().muted) : false;
+					sfx.setMuted(!cur);
+				}
 				sync();
-				if (!next) window.PolyStore.playSfx("click");
+				const nowMuted = sfx.isMuted ? Boolean(sfx.isMuted()) : sfx.getState ? Boolean(sfx.getState().muted) : false;
+				if (!nowMuted && window.PolyStore && window.PolyStore.playSfx) window.PolyStore.playSfx("click");
 			});
 		}
 		if (ambBtn) {
 			const sync = () => {
-				const on =
-					window.PolyAmbient && window.PolyAmbient.isPlaying
-						? window.PolyAmbient.isPlaying()
-						: false;
-				ambBtn.textContent = on ? "Amb: On" : "Amb: Off";
-				ambBtn.setAttribute("aria-pressed", on ? "true" : "false");
+				const amb = window.PolyAmbient;
+				const enabled = amb && amb.getState ? !amb.getState().muted : true;
+				setIconBtn(
+					ambBtn,
+					enabled ? "music" : "mute",
+					enabled ? "Áudio ambiente: ligado" : "Áudio ambiente: desligado",
+					enabled,
+				);
 			};
 			sync();
+			if (window.PolyAmbient && window.PolyAmbient.armAutoStart) {
+				window.PolyAmbient.armAutoStart(sync);
+			}
 			ambBtn.addEventListener("click", () => {
 				const amb = window.PolyAmbient;
 				if (!amb) return;
-				const on = amb.isPlaying ? amb.isPlaying() : false;
-				if (on && amb.stop) amb.stop();
-				else if (!on && amb.start) amb.start();
+				if (amb.toggle) amb.toggle();
 				sync();
 			});
 		}
 	}
 
+	function syncHomeButton() {
+		const homeBtn = document.getElementById("home-topbar");
+		if (!homeBtn) return;
+		const raw = window.location.hash.replace(/^#/, "");
+		homeBtn.hidden = !raw || raw === "menu";
+	}
+
 	function wireTopbar() {
 		wireAudioToggles();
+		const homeBtn = document.getElementById("home-topbar");
+		if (homeBtn) {
+			homeBtn.addEventListener("click", () => navigate("#menu"));
+			syncHomeButton();
+		}
 		const port = getMeta("polyctf-port");
 		const addr = document.getElementById("topbar-addr");
 		if (addr && port) addr.textContent = `127.0.0.1:${port}`;
@@ -129,13 +175,6 @@
 			if (evt.key !== "Escape") return;
 			const tag = (document.activeElement && document.activeElement.tagName) || "";
 			if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-			const drawer = document.getElementById("attackbox-panel");
-			if (drawer && !drawer.hidden) {
-				drawer.hidden = true;
-				const toggle = document.getElementById("attackbox-toggle");
-				if (toggle) toggle.focus();
-				return;
-			}
 			const raw = window.location.hash.replace(/^#/, "");
 			if (!raw || raw === "menu") return;
 			if (raw.startsWith("op/")) {
@@ -155,26 +194,29 @@
 		window.PolyStore.applyTheme();
 		wireTopbar();
 		wireEscapeNavigation();
-		const [cat] = await Promise.all([
+		const [cat, , doctor] = await Promise.all([
 			apiGet("/api/catalog").catch(() => null),
 			window.PolyStore.refreshRuntime().catch(() => null),
 			refreshDoctorPill(),
 		]);
 		const extra = cat && Array.isArray(cat.vm_oses) ? cat.vm_oses : [];
-		window.PolyAttackBox.initAttackBox([...new Set([...OS_FALLBACK, ...extra])]);
+		window.PolyAttackBox.initAttackBox(
+			[...new Set([...OS_FALLBACK, ...extra])],
+			doctor && doctor.host_os,
+		);
 		register("menu", delegate("PolyMenu", "Menu Principal"));
 		register("select/:kind", (c, p) => window.PolySelect.render(c, p));
 		register("lobby/:trackId", (c, p) => window.PolyLobby.render(c, p));
 		register("op/:trackId/:osId/:level", (c, p) => window.PolyOps.render(c, p));
 		register("academy", delegate("PolyAcademy", "Academia PolyCTF"));
-		register("prologue", delegate("PolyPrologue", "Jornada 0: Sun Tzu"));
+		register("prologue", delegate("PolyPrologue", "Jornada 0: Terminal de Campo"));
 		register("almanac/manual/:manualTrackId", delegate("PolyAlmanac", "Almanaque"));
 		register("almanac/:term", delegate("PolyAlmanac", "Almanaque"));
 		register("almanac", delegate("PolyAlmanac", "Almanaque"));
 		register("options", delegate("PolyOptions", "Opções"));
-		document.addEventListener("poly:route", (evt) => {
+		document.addEventListener("poly:route", () => {
 			showError("");
-			window.PolyAttackBox.setToggleVisible(evt.detail.path.startsWith("op/"));
+			syncHomeButton();
 		});
 		start();
 	}

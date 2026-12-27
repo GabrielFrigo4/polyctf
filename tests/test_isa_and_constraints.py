@@ -44,7 +44,7 @@ class TestCatalog19OS(unittest.TestCase):
             "devuan",
             "alpine",
             "rocky",
-            "almalinux",
+            "almalinux", "fedora", "gentoo", "void", "chimera",
             "arch",
             "artix",
             "freebsd",
@@ -63,7 +63,7 @@ class TestCatalog19OS(unittest.TestCase):
         self.assertEqual(OS_ROLE_CATALOG["global"], expected_global)
         self.assertEqual(OS_ROLE_CATALOG["attackbox_only"], expected_attackbox)
         self.assertEqual(OS_ROLE_CATALOG["target_only"], expected_target)
-        self.assertEqual(len(ALL_OS_IDS), 19)
+        self.assertEqual(len(ALL_OS_IDS), 23)
         self.assertEqual(set(OS_METADATA.keys()), set(ALL_OS_IDS))
         self.assertEqual(set(DEFAULT_IMAGE_CATALOG.keys()), set(ALL_OS_IDS))
 
@@ -74,7 +74,11 @@ class TestCatalog19OS(unittest.TestCase):
 
     def test_os_metadata_invariants(self) -> None:
         for os_id in ("rocky", "almalinux", "oraclelinux"):
-            self.assertEqual(OS_METADATA[os_id]["min_isa"], "x86-64-v2")
+            self.assertEqual(OS_METADATA[os_id]["min_isa"], "x86-64-v3")
+        for os_id in ALL_OS_IDS:
+            profiles = OS_METADATA[os_id].get("isa_profiles")
+            self.assertIsInstance(profiles, dict, f"Missing isa_profiles for {os_id}")
+            self.assertEqual(set(profiles.keys()), {"x86_64", "arm64", "riscv64"})
         for os_id in ("devuan", "artix", "alpine", "freebsd", "openbsd", "netbsd", "omnios"):
             self.assertEqual(OS_METADATA[os_id]["init"], "non-systemd")
         for os_id in (
@@ -89,7 +93,7 @@ class TestCatalog19OS(unittest.TestCase):
         self.assertEqual(OS_METADATA["omnios"]["family"], "illumos")
 
         payload = get_catalog_payload()
-        self.assertEqual(len(payload["all_oses"]), 19)
+        self.assertEqual(len(payload["all_oses"]), 23)
         self.assertEqual(set(payload["os_metadata"].keys()), set(ALL_OS_IDS))
 
     def test_atomic_pt_br_infra_taxonomy(self) -> None:
@@ -161,6 +165,28 @@ class TestNativeISADetector(unittest.TestCase):
         illumos = "64-bit amd64 applications\n\tsse4.2 sse4.1 ssse3 popcnt sse3 cx16 lahf_lm\n"
         res_il = parse_isainfo_output(illumos, arch_hint="x86_64")
         self.assertEqual(res_il["isa_level"], "x86-64-v2")
+
+    def test_parse_sysctl_noisy_dmesg(self) -> None:
+        noisy = (
+            "hw.model: Intel Core Test\n"
+            "CPU: Intel Core Test (3000.00-MHz K8-class CPU)\n"
+            "hdac0: <AMD Raven/Renoir HDA Controller,avx2,bmi1> mem 0xfcd00000 at pci3\n"
+            "re0: <RealTek 8168/8111 PCIe Gigabit Ethernet,sse4.2,popcnt>\n"
+            "Features2=0x1<SSE3,SSSE3,SSE4.1,SSE4.2,POPCNT,CX16>\n"
+            "AMD Features2=0x1<LAHF>\n"
+            "Structured Extended Features=0x2<BMI1>\n"
+            "machdep.cpu.features: FPU VME\n"
+            "cpu0: <MOVBE>\n"
+        )
+        res = parse_sysctl_output(noisy, os_name="freebsd", arch_hint="amd64")
+        self.assertEqual(res["arch"], "x86_64")
+        self.assertEqual(res["isa_level"], "x86-64-v2")
+        self.assertNotIn("avx2", res["features"])
+        self.assertNotIn("amd raven/renoir hda controller", res["features"])
+        self.assertNotIn("realtek 8168/8111 pcie gigabit ethernet", res["features"])
+        self.assertIn("bmi1", res["features"])
+        self.assertIn("movbe", res["features"])
+        self.assertIn("fpu", res["features"])
 
     def test_detect_cpu_isa_mocked_freebsd_and_windows(self) -> None:
         with (

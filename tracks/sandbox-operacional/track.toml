@@ -1,7 +1,7 @@
 [track]
 id = "sandbox-operacional"
-codename = "Trilha Sandbox: Primeiro Contato"
-summary = "Trilha introdutória sem pressão para conhecer o fluxo de níveis, intro.md, dossiê, Almanaque e submissão de flags no PolyCTF."
+codename = "Sandbox Operacional: Primeiro Contato"
+summary = "Esta é a sua sala de aclimatação no PolyCTF: sem relógio correndo, sem kernel hostil, apenas a coreografia essencial entre dossiê, artefatos vazados, Almanaque técnico e submissão de flags. Explore cada painel com calma, valide sua rotina de coleta de evidências e saia pronto para as missões reais."
 version = "1.0"
 section = "vms"
 runtime = "any"
@@ -74,3 +74,17 @@ tier = "sandbox"
 module = "sandbox-m2"
 learning_goal = "Usar o Almanaque integrado como referência rápida durante a operação."
 atomic_skills = ["almanac-lookup", "path-discovery"]
+
+[[achievements]]
+id = "sandbox-surface-scan"
+title = "Olho Clínico"
+description = "Completou o reconhecimento inicial no Desafio Sandbox Operacional."
+badge = "compass"
+kind = "track"
+
+[[achievements]]
+id = "sandbox-almanac-reader"
+title = "Leitor do Almanaque"
+description = "Consultou o Almanaque e validou o artefato /status.txt."
+badge = "book"
+kind = "track"

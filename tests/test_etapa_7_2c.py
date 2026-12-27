@@ -47,7 +47,7 @@ class TestEtapa72C(unittest.TestCase):
             return exc.code, json.loads(exc.read().decode("utf-8"))
 
     def test_version_and_default_port(self) -> None:
-        self.assertEqual(__version__, "0.3.0")
+        self.assertEqual(__version__, (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip())
         self.assertEqual(DEFAULT_WEB_PORT, 7331)
 
     def test_health_endpoint(self) -> None:
@@ -89,7 +89,7 @@ class TestEtapa72C(unittest.TestCase):
         self.assertIn(f'content="{self.port}"', html)
 
     def test_five_challenges_with_difficulty_focus_and_verifiers(self) -> None:
-        status, data = self._req("/api/tracks?mode=oneshot")
+        status, data = self._req("/api/tracks?mode=challenge")
         self.assertEqual(status, 200)
         tracks = {t["id"]: t for t in data["tracks"]}
         expected = {
@@ -107,7 +107,7 @@ class TestEtapa72C(unittest.TestCase):
             self.assertTrue(res["passed"], f"Verifier failed for {tid}: {res}")
 
     def test_filter_by_difficulty_and_focus(self) -> None:
-        st, data = self._req("/api/tracks?mode=oneshot&difficulty=hard&focus=binary")
+        st, data = self._req("/api/tracks?mode=challenge&difficulty=hard&focus=binary")
         self.assertEqual(st, 200)
         ids = [t["id"] for t in data["tracks"]]
         self.assertEqual(sorted(ids), ["elfaudit", "kernellock"])
