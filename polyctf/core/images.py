@@ -595,11 +595,19 @@ def resolve_latest_image(
     if clean_os == "alpine":
         cloud_dir = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/cloud/"
         body = fetch(_validate_allowed_url(cloud_dir, clean_os))
-        pattern = r"nocloud_alpine-([0-9]+\.[0-9]+\.[0-9]+)-x86_64-bios-cloudinit-(?:r|metal-r)[0-9]+\.qcow2"
-        matches = sorted(
-            set(m.group(0) for m in re.finditer(pattern, body)),
-            key=version_key,
+        patterns = (
+            r"(?<![A-Za-z0-9_])alpine-([0-9]+\.[0-9]+\.[0-9]+)-x86_64-cloudinit-r[0-9]+\.qcow2",
+            r"nocloud_alpine-([0-9]+\.[0-9]+\.[0-9]+)-x86_64-bios-cloudinit-(?:r|metal-r)[0-9]+\.qcow2",
         )
+        matches: list[str] = []
+        for pattern in patterns:
+            found = sorted(
+                set(m.group(0) for m in re.finditer(pattern, body)),
+                key=version_key,
+            )
+            if found:
+                matches = found
+                break
         if not matches:
             index_body = fetch(discovery)
             ver_matches = re.findall(r"alpine-minirootfs-([0-9]+\.[0-9]+\.[0-9]+)-x86_64\.tar\.gz", index_body)
@@ -818,6 +826,13 @@ def download_verified_https(
     dest.parent.mkdir(parents=True, exist_ok=True)
     opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler(allowed_hosts))
     with _dest_lock(dest):
+        if dest.is_file():
+            try:
+                existing_digest = hash_file(dest, algo).lower()
+                if hmac.compare_digest(existing_digest, expected):
+                    return dest
+            except OSError:
+                pass
         fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".part", dir=str(dest.parent))
         part = Path(tmp_name)
         hasher = hashlib.new(algo)
@@ -851,6 +866,13 @@ def decompress_xz(src: Path, dest: Path, max_bytes: int = 8 * 1024**3) -> Path:
     """Stream-decompress an .xz image into dest atomically with an output size limit."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     with _dest_lock(dest):
+        if dest.is_file():
+            try:
+                existing_digest = hash_file(dest, algo).lower()
+                if hmac.compare_digest(existing_digest, expected):
+                    return dest
+            except OSError:
+                pass
         fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".part", dir=str(dest.parent))
         part = Path(tmp_name)
         total = 0
