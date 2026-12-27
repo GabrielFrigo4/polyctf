@@ -112,8 +112,6 @@ class TestImageDiscoveryAlpine325(unittest.TestCase):
         self.assertTrue(spec.checksum_url.endswith("alpine-3.25.1-x86_64-cloudinit-r0.qcow2.sha512"))
 
     def test_ensure_base_image_reuses_existing_file(self) -> None:
-        if not hasattr(images, "ensure_base_image"):
-            self.skipTest("ZIP images.py uses base_image_path directly")
         with tempfile.TemporaryDirectory() as tmp:
             img_dir = Path(tmp)
             target = images.base_image_path(img_dir, "alpine")

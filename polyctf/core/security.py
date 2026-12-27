@@ -43,7 +43,6 @@ TRUSTED_MIRROR_HOSTS = frozenset({
     "release-assets.githubusercontent.com",
 })
 TRUSTED_MIRROR_SUFFIXES: tuple[str, ...] = (
-    # Global CDNs and object storage used by official distro redirectors
     ".fastly.net",
     ".cloudfront.net",
     ".amazonaws.com",
@@ -54,7 +53,6 @@ TRUSTED_MIRROR_SUFFIXES: tuple[str, ...] = (
     ".r2.cloudflarestorage.com",
     ".cloudflare.com",
     ".githubusercontent.com",
-    # Official distro domains (all 23 catalog OSes)
     ".debian.org",
     ".devuan.org",
     ".ubuntu.com",
@@ -83,7 +81,6 @@ TRUSTED_MIRROR_SUFFIXES: tuple[str, ...] = (
     ".msecnd.net",
     ".flatcar-linux.net",
     ".talos.dev",
-    # Tier-1 academic and regional mirrors (GeoDNS targets incl. Brazil & Europe)
     ".acc.umu.se",
     ".osuosl.org",
     ".kernel.org",

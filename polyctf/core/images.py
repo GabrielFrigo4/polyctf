@@ -933,3 +933,117 @@ def create_cow_overlay(
     cmd = build_cow_overlay_cmd(base_image, overlay_path, size=size)
     subprocess.run(cmd, check=True, capture_output=True, text=True)
     return overlay_path
+
+
+def _find_shell_cache_match(os_id: str) -> Path | None:
+    """Optionally locate a matching pre-cached image in ~/.cache/vm-images."""
+    patterns: dict[str, tuple[str, ...]] = {
+        "alpine": ("alpine-*-x86_64-cloudinit-*.qcow2", "alpine-*.qcow2"),
+        "debian": ("debian-*-generic-amd64.raw", "debian-*.qcow2"),
+        "freebsd": ("FreeBSD-*-amd64-BASIC-CLOUDINIT-ufs.raw", "FreeBSD-*.raw"),
+        "openbsd": ("openbsd-*.img", "openbsd-*.qcow2"),
+        "netbsd": ("NetBSD-*-amd64-live.img", "NetBSD-*.img"),
+        "omnios": ("omnios-*.cloud.raw", "omnios-*.qcow2"),
+    }
+    cache_dir = Path.home() / ".cache" / "vm-images"
+    if not cache_dir.is_dir():
+        return None
+    for pat in patterns.get(os_id, ()):
+        cands = sorted(cache_dir.glob(pat), key=lambda p: p.stat().st_mtime, reverse=True)
+        for cand in cands:
+            if cand.is_file() and cand.stat().st_size > 1024 * 1024:
+                return cand
+    return None
+
+
+def _decompress_gz(src: Path, dest: Path, max_bytes: int = 8 * 1024**3) -> Path:
+    """Stream-decompress a .gz image into dest atomically with an output size limit."""
+    import gzip
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".part", dir=str(dest.parent))
+    part = Path(tmp_name)
+    total = 0
+    try:
+        with gzip.open(src, "rb") as inp, os.fdopen(fd, "wb") as out:
+            while True:
+                chunk = inp.read(65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_bytes:
+                    raise PolyCTFSecurityError(
+                        f"Decompressed image exceeded size cap ({max_bytes} bytes)"
+                    )
+                out.write(chunk)
+        os.replace(part, dest)
+        return dest
+    finally:
+        if part.exists():
+            part.unlink()
+
+
+def ensure_base_image(
+    images_dir: Path,
+    os_id: str,
+    allow_shell_cache: bool = True,
+) -> Path:
+    """Ensure a verified local base qcow2 image exists, downloading if missing."""
+    clean_os = normalize_os_id(os_id)
+    target = base_image_path(images_dir, clean_os)
+    if target.is_file() and target.stat().st_size > 1024 * 1024:
+        return target
+    images_dir.mkdir(parents=True, exist_ok=True)
+    if allow_shell_cache:
+        cached = _find_shell_cache_match(clean_os)
+        if cached is not None:
+            if cached.suffix.lower() == ".qcow2":
+                shutil.copy2(cached, target)
+            else:
+                subprocess.run(
+                    ["qemu-img", "convert", "-f", "raw", "-O", "qcow2", str(cached), str(target)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+            return target
+    spec = resolve_latest_image(clean_os)
+    if not spec.url or not spec.checksum_url:
+        raise FileNotFoundError(f"Base image not found and no download URL configured: {target}")
+    os_hosts = ALLOWED_IMAGE_HOSTS.get(clean_os)
+    opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler(os_hosts))
+    checksum_url = validate_https_url(spec.checksum_url, allowed_hosts=os_hosts)
+    with opener.open(checksum_url, timeout=30) as resp:
+        checksum_text = resp.read().decode("utf-8", errors="replace")
+    artifact_name = Path(urlparse(spec.url).path).name
+    expected_digest = parse_checksum_line(checksum_text, artifact_name, algo=spec.checksum_algo)
+    download_dest = ensure_within(images_dir, Path(artifact_name))
+    download_verified_https(
+        spec.url,
+        download_dest,
+        expected_digest,
+        algo=spec.checksum_algo,
+        allowed_hosts=os_hosts,
+    )
+    unpacked = download_dest
+    if spec.compressed_ext == ".xz" or download_dest.suffix.lower() == ".xz":
+        unpacked = images_dir / download_dest.stem
+        decompress_xz(download_dest, unpacked)
+        download_dest.unlink(missing_ok=True)
+    elif spec.compressed_ext == ".gz" or download_dest.suffix.lower() == ".gz":
+        unpacked = images_dir / download_dest.stem
+        _decompress_gz(download_dest, unpacked)
+        download_dest.unlink(missing_ok=True)
+    if unpacked.resolve() == target.resolve():
+        return target
+    if unpacked.suffix.lower() == ".qcow2":
+        os.replace(unpacked, target)
+    else:
+        subprocess.run(
+            ["qemu-img", "convert", "-f", "raw", "-O", "qcow2", str(unpacked), str(target)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        unpacked.unlink(missing_ok=True)
+    return target

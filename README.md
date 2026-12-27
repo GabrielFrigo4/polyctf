@@ -25,30 +25,49 @@ irm https://ctf.gabrielfrigo.dev.br/ps1 | iex
 
 ### Instalação Manual por SO
 
+Qualquer POSIX (após `git clone https://github.com/GabrielFrigo4/PolyCTF.git`):
+
 ```sh
-# Qualquer POSIX (após git clone https://github.com/GabrielFrigo4/PolyCTF.git)
 cd PolyCTF
 ./scripts/install.sh
 make play
+```
 
-# Linux (Debian/Ubuntu) — dependências opcionais de VM
+Dependências opcionais de VM por sistema:
+
+Linux (Debian/Ubuntu):
+
+```sh
 sudo apt install -y python3 git qemu-system-x86 qemu-utils ovmf xorriso
+```
 
-# FreeBSD — driver nativo bhyve
+FreeBSD (driver nativo `bhyve`):
+
+```sh
 pkg install -y python3 git bhyve-firmware xorriso
+```
 
-# OpenBSD — driver nativo vmm
+OpenBSD (driver nativo `vmm`):
+
+```sh
 pkg_add python3 git xorriso
+```
 
-# NetBSD — QEMU + NVMM
+NetBSD (`QEMU + NVMM`):
+
+```sh
 pkgin install python312 git qemu
+```
 
-# macOS — QEMU + HVF
+macOS (`QEMU + HVF`):
+
+```sh
 brew install python git qemu xorriso
 ```
 
+Windows (PowerShell, após `git clone https://github.com/GabrielFrigo4/PolyCTF.git`):
+
 ```powershell
-# Windows (PowerShell, após git clone https://github.com/GabrielFrigo4/PolyCTF.git)
 cd PolyCTF
 .\scripts\install.ps1
 python -m polyctf web

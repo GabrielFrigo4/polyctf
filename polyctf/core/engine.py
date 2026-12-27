@@ -34,6 +34,24 @@ from polyctf.core.containers import (
     stop_container_cmd,
 )
 from polyctf.core.flags import generate_track_flags, load_or_create_secret, verify_flag
+from polyctf.core.freebsd_bhyve import (
+    allocate_bridge_ip,
+    build_bhyve_seed_iso,
+    convert_to_raw,
+    destroy_bhyve_vm,
+    detect_bridge_and_gateway,
+    detect_priv_prefix,
+    ensure_ssh_keypair,
+    find_tail,
+    format_ssh_command,
+    launch_bhyve_instance,
+    wait_for_ssh,
+)
+from polyctf.core.freebsd_containers import (
+    destroy_freebsd_container,
+    start_freebsd_bastille_jail,
+    start_freebsd_linuxulator_jail,
+)
 from polyctf.core.hypervisor import (
     VmLaunchSpec,
     _is_windows,
@@ -43,11 +61,17 @@ from polyctf.core.hypervisor import (
     build_vmm_cmd,
     default_vm_runtime,
     detect_host_accel,
+    deterministic_mac,
     doctor,
     resolve_unix_socket_path,
     stop_vm_pid,
 )
-from polyctf.core.images import base_image_path, create_cow_overlay, get_image_spec
+from polyctf.core.images import (
+    base_image_path,
+    create_cow_overlay,
+    ensure_base_image,
+    get_image_spec,
+)
 from polyctf.core.isa import detect_cpu_isa, is_isa_compatible
 from polyctf.core.lifecycle import clean_runtime, distclean_runtime
 from polyctf.core.paths import get_cache_dir, get_state_dir
@@ -561,13 +585,34 @@ class PolyCTFEngine:
 
         pid: int | None = None
         status = "dry-run"
+        log_path = inst_dir / f"{vm_name}.log"
+        if not dry_run and clean_runtime == "bhyve" and sys.platform.lower().startswith("freebsd"):
+            return self._up_bhyve_freebsd(
+                track=track,
+                clean_os=clean_os,
+                img_spec=img_spec,
+                inst_dir=inst_dir,
+                vm_name=vm_name,
+                seed=seed,
+                flag_files=flag_files,
+                ports=ports,
+                ram_mb=ram_mb,
+                cpus=cpus,
+                iso_backend=iso_backend,
+            )
         if not dry_run:
-            base_img = base_image_path(self.images_dir, clean_os)
+            base_img = ensure_base_image(self.images_dir, clean_os)
             create_cow_overlay(base_img, overlay)
             if not shutil.which(vm_bin):
                 raise FileNotFoundError(f"Missing hypervisor binary: {vm_bin}")
-            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            log_fp = log_path.open("wb")
+            proc = subprocess.Popen(cmd, stdout=log_fp, stderr=subprocess.STDOUT)
             pid = proc.pid
+            if proc.poll() is not None:
+                raise RuntimeError(
+                    f"VM '{vm_name}' exited immediately (rc={proc.returncode}): {find_tail(log_path)}"
+                )
             status = "running"
 
         record = {
@@ -594,6 +639,106 @@ class PolyCTFEngine:
             "serial_bootstrap": render_serial_bootstrap(track.dynamic_flag_dir, flag_files)
             if img_spec.cloudinit_impl == "serial-bootstrap"
             else None,
+        }
+
+    def _up_bhyve_freebsd(
+        self,
+        track: TrackSpec,
+        clean_os: str,
+        img_spec: Any,
+        inst_dir: Path,
+        vm_name: str,
+        seed: Path,
+        flag_files: dict[str, str],
+        ports: dict[int, int],
+        ram_mb: int,
+        cpus: int,
+        iso_backend: str,
+    ) -> dict[str, Any]:
+        """Launch and verify a real FreeBSD bhyve VM with raw disk, tap networking, and logs."""
+        import re as _re
+
+        priv = detect_priv_prefix()
+        bridge, gateway_ip = detect_bridge_and_gateway(priv)
+        used_ips: set[str] = set()
+        for inst in self.store.list_instances():
+            if inst.get("status") in ("downloading", "starting", "running"):
+                for match in _re.findall(r"\b192\.168\.8\.\d+\b", str(inst.get("ssh_command", ""))):
+                    used_ips.add(match)
+        guest_ip = allocate_bridge_ip(gateway_ip, used_ips=used_ips)
+        log_path = inst_dir / f"{vm_name}.log"
+        base_record = {
+            "track_id": track.track_id,
+            "os_id": clean_os,
+            "role": "target",
+            "runtime": "bhyve",
+            "host_os": "freebsd",
+            "pid": None,
+            "status": "downloading",
+            "overlay_path": str(inst_dir / "disk0.img"),
+            "seed_path": str(seed),
+            "ports": {str(k): v for k, v in ports.items()},
+            "serial_sock": f"/dev/nmdm-{vm_name}-B",
+            "monitor_sock": "",
+            "ssh_command": "",
+            "console_command": f"cu -l /dev/nmdm-{vm_name}-B",
+        }
+        self.store.upsert_instance(base_record)
+        base_img = ensure_base_image(self.images_dir, clean_os)
+        raw_disk = convert_to_raw(base_img, inst_dir / "disk0.img", min_size_gb=4)
+        priv_key, pub_key = ensure_ssh_keypair(inst_dir)
+        service_script = ""
+        srv_file = track.root_dir / "app" / "server.py"
+        if srv_file.is_file():
+            service_script = srv_file.read_text(encoding="utf-8")
+        _, iso_backend = build_bhyve_seed_iso(
+            dest_iso=seed,
+            vm_name=vm_name,
+            os_id=clean_os,
+            user=img_spec.default_user,
+            pubkey=pub_key,
+            guest_ip=guest_ip,
+            gateway_ip=gateway_ip,
+            flag_dir=track.dynamic_flag_dir,
+            flag_files=flag_files,
+            service_script=service_script,
+        )
+        base_record["status"] = "starting"
+        self.store.upsert_instance(base_record)
+        mac = deterministic_mac(track.track_id, clean_os, 0)
+        launch = launch_bhyve_instance(
+            vm_name=vm_name,
+            raw_disk=raw_disk,
+            seed_iso=seed,
+            log_path=log_path,
+            mac=mac,
+            ram_mb=ram_mb,
+            cpus=cpus,
+        )
+        base_record["pid"] = launch["pid"]
+        base_record["monitor_sock"] = launch["tap_name"]
+        base_record["ssh_command"] = format_ssh_command(img_spec.default_user, guest_ip, key_path=priv_key)
+        self.store.upsert_instance(base_record)
+        if not wait_for_ssh(img_spec.default_user, guest_ip, priv_key, proc=launch["proc"], timeout=120):
+            tail = find_tail(log_path)
+            destroy_bhyve_vm(vm_name, tap_name=launch["tap_name"], pid=launch["pid"])
+            base_record["pid"] = None
+            base_record["status"] = "error"
+            self.store.upsert_instance(base_record)
+            raise RuntimeError(
+                f"VM bhyve '{vm_name}' ({guest_ip}) não ficou acessível via SSH em 120s. Log:\n{tail}"
+            )
+        base_record["status"] = "running"
+        self.store.upsert_instance(base_record)
+        return {
+            **base_record,
+            "guest_ip": guest_ip,
+            "bridge": bridge,
+            "gateway_ip": gateway_ip,
+            "log_path": str(log_path),
+            "iso_backend": iso_backend,
+            "qemu_cmd": launch["cmd"],
+            "serial_bootstrap": None,
         }
 
     def _up_container(
@@ -631,6 +776,33 @@ class PolyCTFEngine:
             cmd = [resolve_incus_image(os_id) if part == f"images:{os_id}" else part for part in cmd]
         status = "dry-run"
         pid: int | None = None
+        if not dry_run and host_os == "freebsd" and runtime in ("jail", "bastille"):
+            log_path = inst_dir / f"{c_name}.log"
+            if os_id == "freebsd":
+                ct_info = start_freebsd_bastille_jail(c_name, log_path)
+            else:
+                ct_info = start_freebsd_linuxulator_jail(c_name, inst_dir / "rootfs", self.images_dir, log_path)
+            runtime = str(ct_info["runtime"])
+            console_command = str(ct_info["console_command"])
+            ssh_command = format_ssh_command("root", ct_info["ip"], port=ports[22])
+            record = {
+                "track_id": track.track_id,
+                "os_id": os_id,
+                "role": "target",
+                "runtime": runtime,
+                "host_os": host_os,
+                "pid": None,
+                "status": "running",
+                "overlay_path": str(inst_dir / "rootfs"),
+                "seed_path": "",
+                "ports": {str(k): v for k, v in ports.items()},
+                "serial_sock": str(ct_info["name"]),
+                "monitor_sock": str(ct_info["ip"]),
+                "ssh_command": ssh_command,
+                "console_command": console_command,
+            }
+            self.store.upsert_instance(record)
+            return {**record, "container_cmd": cmd, "uname": ct_info["uname"], "log_path": ct_info["log_path"]}
         if not dry_run:
             if not shutil.which(cmd[0]):
                 raise FileNotFoundError(f"Missing container runtime binary: {cmd[0]}")
@@ -666,8 +838,16 @@ class PolyCTFEngine:
         stopped = False
         if existing:
             inst_runtime = str(existing.get("runtime", "qemu"))
-            if inst_runtime in ("qemu", "bhyve", "vmm"):
+            if inst_runtime == "bhyve" and sys.platform.lower().startswith("freebsd"):
+                vm_name = f"polyctf-{clean_track}-{clean_os}"
+                tap_name = str(existing.get("monitor_sock", ""))
+                stopped = destroy_bhyve_vm(vm_name, tap_name=tap_name, pid=existing.get("pid"))
+            elif inst_runtime in ("qemu", "bhyve", "vmm"):
                 stopped = stop_vm_pid(existing.get("pid"))
+            elif detect_container_host() == "freebsd" and inst_runtime in ("jail", "bastille"):
+                jname = str(existing.get("serial_sock") or f"polyctf-{clean_track}-{clean_os}")
+                rootfs_val = str(existing.get("overlay_path", ""))
+                stopped = destroy_freebsd_container(inst_runtime, jname, rootfs=Path(rootfs_val) if rootfs_val else None)
             else:
                 stop_cmd = stop_container_cmd(inst_runtime, f"polyctf-{clean_track}-{clean_os}")
                 if stop_cmd and shutil.which(stop_cmd[0]):
@@ -793,12 +973,91 @@ class PolyCTFEngine:
                 cmd = build_qemu_cmd(vm_spec, dry_run=dry_run)
         pid: int | None = None
         status = "dry-run"
-        if not dry_run and cmd:
+        extra: dict[str, Any] = {}
+        if not dry_run and host_os == "freebsd" and clean_mode == "container":
+            log_path = ab_dir / f"{instance_name}.log"
+            if clean_os == "freebsd":
+                ct_info = start_freebsd_bastille_jail(instance_name, log_path)
+            else:
+                ct_info = start_freebsd_linuxulator_jail(instance_name, ab_dir / "rootfs", self.images_dir, log_path)
+            runtime = str(ct_info["runtime"])
+            console_cmd = str(ct_info["console_command"])
+            ssh_cmd = format_ssh_command("root", ct_info["ip"], port=ssh_port)
+            commands = {"ssh_command": ssh_cmd, "console_command": console_cmd}
+            status = "running"
+            extra = {"uname": ct_info["uname"], "guest_ip": ct_info["ip"], "log_path": ct_info["log_path"]}
+            plan = {**plan, "jail_name": ct_info["name"], "rootfs": str(ab_dir / "rootfs")}
+        elif not dry_run and host_os == "freebsd" and clean_mode == "vm" and runtime == "bhyve":
+            import re as _re
+
+            img_spec = get_image_spec(clean_os)
+            priv = detect_priv_prefix()
+            bridge, gateway_ip = detect_bridge_and_gateway(priv)
+            used_ips: set[str] = set()
+            target_ip = ""
+            for inst in self.store.list_instances():
+                if inst.get("status") in ("downloading", "starting", "running"):
+                    matches = _re.findall(r"\b192\.168\.8\.\d+\b", str(inst.get("ssh_command", "")))
+                    used_ips.update(matches)
+                    if inst.get("role") == "target" and matches and not target_ip:
+                        target_ip = matches[0]
+            guest_ip = allocate_bridge_ip(gateway_ip, used_ips=used_ips, start_octet=150)
+            base_img = ensure_base_image(self.images_dir, clean_os)
+            raw_disk = convert_to_raw(base_img, ab_dir / "disk0.img", min_size_gb=4)
+            priv_key, pub_key = ensure_ssh_keypair(ab_dir)
+            seed_iso = ab_dir / "seed.iso"
+            build_bhyve_seed_iso(
+                dest_iso=seed_iso,
+                vm_name=instance_name,
+                os_id=clean_os,
+                user=img_spec.default_user,
+                pubkey=pub_key,
+                guest_ip=guest_ip,
+                gateway_ip=gateway_ip,
+                target_ip=target_ip,
+                attackbox_profile=True,
+            )
+            log_path = ab_dir / f"{instance_name}.log"
+            mac = deterministic_mac("attackbox", clean_os, 0)
+            launch = launch_bhyve_instance(
+                vm_name=instance_name,
+                raw_disk=raw_disk,
+                seed_iso=seed_iso,
+                log_path=log_path,
+                mac=mac,
+                ram_mb=ram_mb,
+                cpus=cpus,
+            )
+            if not wait_for_ssh(img_spec.default_user, guest_ip, priv_key, proc=launch["proc"], timeout=120):
+                tail = find_tail(log_path)
+                destroy_bhyve_vm(instance_name, tap_name=launch["tap_name"], pid=launch["pid"])
+                raise RuntimeError(
+                    f"AttackBox bhyve '{instance_name}' ({guest_ip}) não respondeu SSH em 120s. Log:\n{tail}"
+                )
+            pid = launch["pid"]
+            ssh_cmd = format_ssh_command(img_spec.default_user, guest_ip, key_path=priv_key)
+            commands = {"ssh_command": ssh_cmd, "console_command": f"cu -l {launch['serial_sock']}"}
+            status = "running"
+            plan = {
+                **plan,
+                "overlay_path": str(raw_disk),
+                "seed_path": str(seed_iso),
+                "serial_sock": launch["serial_sock"],
+                "monitor_sock": launch["tap_name"],
+            }
+            extra = {"guest_ip": guest_ip, "bridge": bridge, "log_path": str(log_path)}
+        elif not dry_run and cmd:
             if not shutil.which(cmd[0]):
                 raise FileNotFoundError(f"Missing binary for AttackBox: {cmd[0]}")
             if clean_mode == "vm":
-                proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                log_path = ab_dir / f"{instance_name}.log"
+                log_fp = log_path.open("wb")
+                proc = subprocess.Popen(cmd, stdout=log_fp, stderr=subprocess.STDOUT)
                 pid = proc.pid
+                if proc.poll() is not None:
+                    raise RuntimeError(
+                        f"AttackBox '{instance_name}' exited immediately (rc={proc.returncode}): {find_tail(log_path)}"
+                    )
             else:
                 run_container_cmd(cmd)
             status = "running"
@@ -814,7 +1073,7 @@ class PolyCTFEngine:
             "overlay_path": str(plan.get("overlay_path", "")),
             "seed_path": str(plan.get("seed_path", "")),
             "ports": {"22": ssh_port},
-            "serial_sock": str(plan.get("serial_sock", "")),
+            "serial_sock": str(plan.get("jail_name") or plan.get("serial_sock", "")),
             "monitor_sock": str(plan.get("monitor_sock", "")),
             "ssh_command": str(commands.get("ssh_command", f"ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile={('NUL' if _is_windows() else '/dev/null')} -p {ssh_port} {clean_os}@127.0.0.1")),
             "console_command": str(commands.get("console_command", "")),
@@ -823,6 +1082,7 @@ class PolyCTFEngine:
             self.store.upsert_instance(record)
         return {
             **record,
+            **extra,
             "plan": plan,
             "commands": commands,
             "userdata_preview": userdata,
@@ -834,8 +1094,16 @@ class PolyCTFEngine:
         stopped = False
         if existing:
             inst_runtime = str(existing.get("runtime", "qemu"))
-            if inst_runtime in ("qemu", "bhyve", "vmm"):
+            if inst_runtime == "bhyve" and sys.platform.lower().startswith("freebsd"):
+                vm_name = f"polyctf-attackbox-{existing['os_id']}"
+                tap_name = str(existing.get("monitor_sock", ""))
+                stopped = destroy_bhyve_vm(vm_name, tap_name=tap_name, pid=existing.get("pid"))
+            elif inst_runtime in ("qemu", "bhyve", "vmm"):
                 stopped = stop_vm_pid(existing.get("pid"))
+            elif detect_container_host() == "freebsd" and inst_runtime in ("jail", "bastille"):
+                jname = str(existing.get("serial_sock") or f"polyctf-attackbox-{existing['os_id']}")
+                ab_rootfs = self.instances_dir / "attackbox" / f"container-{existing['os_id']}" / "rootfs"
+                stopped = destroy_freebsd_container(inst_runtime, jname, rootfs=ab_rootfs)
             else:
                 stop_cmd = stop_container_cmd(inst_runtime, f"polyctf-attackbox-{existing['os_id']}")
                 if stop_cmd and shutil.which(stop_cmd[0]):

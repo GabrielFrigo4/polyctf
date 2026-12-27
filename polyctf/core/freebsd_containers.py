@@ -71,7 +71,6 @@ def start_freebsd_bastille_jail(name: str, log_path: Path) -> dict[str, Any]:
     if res.returncode != 0:
         tail = "\n".join(((res.stderr or res.stdout or "").strip()).splitlines()[-10:])
         raise RuntimeError(f"bastille create falhou (rc={res.returncode}): {tail}")
-    # Verify jail is truly accessible.
     verify = subprocess.run(
         [*priv, "jexec", clean_name, "/bin/sh", "-c", "uname -a && freebsd-version"],
         check=False,
@@ -119,7 +118,6 @@ def start_freebsd_linuxulator_jail(
         raise PolyCTFSecurityError("Linuxulator (/compat/linux) não disponível no host FreeBSD.")
     if not (rootfs / "bin" / "sh").exists():
         _bootstrap_alpine_rootfs(rootfs, cache_dir)
-    # Prepare mount points inside the jail rootfs.
     for sub in ("dev", "proc", "sys"):
         (rootfs / sub).mkdir(parents=True, exist_ok=True)
     subprocess.run([*priv, "jail", "-r", clean_name], check=False, capture_output=True, timeout=10)
@@ -140,7 +138,6 @@ def start_freebsd_linuxulator_jail(
     if res.returncode != 0:
         tail = "\n".join(((res.stderr or res.stdout or "").strip()).splitlines()[-10:])
         raise RuntimeError(f"jail -c falhou (rc={res.returncode}): {tail}")
-    # Mount linprocfs/linsysfs best-effort for Linux userland compatibility.
     subprocess.run([*priv, "mount", "-t", "linprocfs", "linprocfs", str(rootfs / "proc")], check=False, capture_output=True, timeout=10)
     verify = subprocess.run(
         [*priv, "jexec", clean_name, "/bin/sh", "-c", "uname -a"],

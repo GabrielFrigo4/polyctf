@@ -121,7 +121,6 @@ def detect_bridge_and_gateway(priv: list[str]) -> tuple[str, str]:
                 return (DEFAULT_BRIDGE, match.group(1))
     except (OSError, subprocess.SubprocessError):
         pass
-    # Fall back to scanning any bridge interface with an inet address.
     try:
         res = subprocess.run(["ifconfig", "-l"], check=False, capture_output=True, text=True, timeout=5)
         for iface in res.stdout.split():
@@ -283,7 +282,6 @@ def build_bhyve_seed_iso(
         runcmd.append(
             f"sysrc hostname={shlex.quote(vm_name)} ifconfig_vtnet0=\"inet {guest_ip} netmask 255.255.255.0\" defaultrouter=\"{gateway_ip}\" sshd_enable=YES >/dev/null 2>&1 || true; ifconfig vtnet0 inet {guest_ip} netmask 255.255.255.0 up 2>/dev/null || true; route delete default >/dev/null 2>&1 || true; route add default {gateway_ip} >/dev/null 2>&1 || true; printf 'nameserver 1.1.1.1\\n' > /etc/resolv.conf"
         )
-        # FreeBSD nuageinit does not process write_files reliably; materialize flags and service in runcmd.
         if flag_dir and flag_files:
             q_fdir = shlex.quote(flag_dir.rstrip("/"))
             runcmd.append(f"mkdir -p {q_fdir}")
@@ -471,7 +469,6 @@ def launch_bhyve_instance(
         raise FileNotFoundError(f"Firmware UEFI do bhyve não encontrado: {firmware}")
     bridge, gateway_ip = detect_bridge_and_gateway(priv)
     tap_name = create_tap_on_bridge(priv, bridge)
-    # Clean any stale vmm slot with the same name before boot.
     if Path(f"/dev/vmm/{clean_name}").exists():
         subprocess.run(
             [*priv, "bhyvectl", "--destroy", f"--vm={clean_name}"],
