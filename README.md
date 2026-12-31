@@ -14,13 +14,13 @@ Repositório oficial: <https://github.com/GabrielFrigo4/PolyCTF>
 **POSIX (Linux, FreeBSD, OpenBSD, NetBSD, illumos, macOS):**
 
 ```sh
-curl -fsSL https://ctf.gabrielfrigo.dev.br | sh
+curl -fsSL https://ctf.gabrielfrigo.dev.br/install.sh | sh
 ```
 
 **Windows (PowerShell):**
 
 ```powershell
-irm https://ctf.gabrielfrigo.dev.br/ps1 | iex
+irm https://ctf.gabrielfrigo.dev.br/install.ps1 | iex
 ```
 
 ### Instalação Manual por SO

@@ -70,7 +70,7 @@
           <span>Download Direto (.zip) // Pacote estático sempre atualizado do GitHub (sem link versionado)</span>
           <a class="btn btn-sm btn-primary" href="https://github.com/GabrielFrigo4/PolyCTF/archive/refs/heads/main.zip">Baixar ZIP</a>
         </div>
-        <pre>Baixar código-fonte completo em .zip ou explorar releases (RFC 9110 Content Negotiation ativa)</pre>
+        <pre>Baixar código-fonte completo em .zip ou usar endpoints estáticos explícitos (/install.sh e /install.ps1 no GitHub Pages)</pre>
       </div>
 
       <div class="code-box" aria-label="Comando de instalação Unix">
@@ -78,7 +78,7 @@
           <span>Unix (macOS, Linux, BSDs e illumos)</span>
           <button class="btn btn-sm" type="button" data-copy="cmd-unix">Copiar</button>
         </div>
-        <pre id="cmd-unix">curl -fsSL https://ctf.gabrielfrigo.dev.br | sh</pre>
+        <pre id="cmd-unix">curl -fsSL https://ctf.gabrielfrigo.dev.br/install.sh | sh</pre>
       </div>
 
       <div class="code-box" aria-label="Comando de instalação Windows">
@@ -86,7 +86,7 @@
           <span>Windows (PowerShell 10 / 11)</span>
           <button class="btn btn-sm" type="button" data-copy="cmd-win">Copiar</button>
         </div>
-        <pre id="cmd-win">irm https://ctf.gabrielfrigo.dev.br/ps1 | iex</pre>
+        <pre id="cmd-win">irm https://ctf.gabrielfrigo.dev.br/install.ps1 | iex</pre>
       </div>
 
       <div class="code-box" aria-label="Clone manual via Git">
@@ -211,17 +211,17 @@
             <tr>
               <td><a href="/"><code>/</code></a></td>
               <td><code>text/html</code> ou <code>text/plain</code></td>
-              <td>Negociação RFC 9110: HTML no navegador, <code>install.ps1</code> no PowerShell e <code>install.sh</code> em <code>curl</code>/<code>wget</code>/<code>fetch</code>.</td>
+              <td>No GitHub Pages (hospedagem primária) serve sempre <code>index.html</code>. O <code>Caddyfile.snippet</code> fica versionado apenas como referência opcional de self-hosting com RFC 9110.</td>
             </tr>
             <tr>
               <td><a href="/install.sh"><code>/install.sh</code></a></td>
-              <td><code>text/x-shellscript; charset=utf-8</code></td>
-              <td>Instalador POSIX (<code>sh</code>/<code>dash</code>) explícito para inspeção ou execução direta.</td>
+              <td><code>text/x-shellscript</code> (Caddy opc.)</td>
+              <td>Instalador POSIX (<code>sh</code>/<code>dash</code>) publicado estaticamente na raiz do site (LF).</td>
             </tr>
             <tr>
-              <td><a href="/install.ps1"><code>/install.ps1</code></a> (ou <code>/ps1</code>)</td>
+              <td><a href="/install.ps1"><code>/install.ps1</code></a> (alias <code>/ps1</code>)</td>
               <td><code>text/plain; charset=utf-8</code></td>
-              <td>Instalador PowerShell explícito para Windows.</td>
+              <td>Instalador PowerShell explícito para Windows publicado estaticamente na raiz do site.</td>
             </tr>
             <tr>
               <td><a href="https://github.com/GabrielFrigo4/PolyCTF"><code>github.com/GabrielFrigo4/PolyCTF</code></a></td>
