@@ -7,7 +7,7 @@ Plataforma local, offline e declarativa de treinamento ofensivo e defensivo mult
 O único requisito obrigatório é **Python 3.11+** (somente biblioteca padrão, zero dependências `pip`).
 
 Site oficial: <https://ctf.gabrielfrigo.dev.br>
-Repositório oficial: <https://github.com/GabrielFrigo4/PolyCTF>
+Repositório oficial: <https://github.com/GabrielFrigo4/polyctf>
 
 ### Instalação em 1 linha (`ctf.gabrielfrigo.dev.br`)
 
@@ -25,7 +25,7 @@ irm https://ctf.gabrielfrigo.dev.br/install.ps1 | iex
 
 ### Instalação Manual por SO
 
-Qualquer POSIX (após `git clone https://github.com/GabrielFrigo4/PolyCTF.git`):
+Qualquer POSIX (após `git clone https://github.com/GabrielFrigo4/polyctf.git`):
 
 ```sh
 cd PolyCTF
@@ -65,7 +65,7 @@ macOS (`QEMU + HVF`):
 brew install python git qemu xorriso
 ```
 
-Windows (PowerShell, após `git clone https://github.com/GabrielFrigo4/PolyCTF.git`):
+Windows (PowerShell, após `git clone https://github.com/GabrielFrigo4/polyctf.git`):
 
 ```powershell
 cd PolyCTF

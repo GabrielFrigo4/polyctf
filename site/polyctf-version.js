@@ -17,7 +17,7 @@
     var sources = [
       "/VERSION",
       "../VERSION",
-      "https://raw.githubusercontent.com/GabrielFrigo4/PolyCTF/main/VERSION"
+      "https://raw.githubusercontent.com/GabrielFrigo4/polyctf/main/VERSION"
     ];
 
     function tryNext(idx) {
